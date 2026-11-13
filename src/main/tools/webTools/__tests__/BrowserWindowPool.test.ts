@@ -1,14 +1,29 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { BrowserWindowConstructorOptions, Session } from 'electron'
+
+const { fromPartition, permissionCheck, permissionRequest, windowOptions } = vi.hoisted(() => ({
+  fromPartition: vi.fn(),
+  permissionCheck: vi.fn<Session['setPermissionCheckHandler']>(),
+  permissionRequest: vi.fn<Session['setPermissionRequestHandler']>(),
+  windowOptions: vi.fn<(options: BrowserWindowConstructorOptions) => void>()
+}))
 
 vi.mock('@main/main-window', () => ({ mainWindow: undefined }))
 vi.mock('@main/logging/LogService', () => ({
   createLogger: (): Record<string, ReturnType<typeof vi.fn>> => ({ debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() })
 }))
 vi.mock('electron', () => ({
+  session: {
+    fromPartition: fromPartition.mockReturnValue({
+      setPermissionCheckHandler: permissionCheck,
+      setPermissionRequestHandler: permissionRequest
+    })
+  },
   BrowserWindow: class {
+    constructor(options: BrowserWindowConstructorOptions) { windowOptions(options) }
     destroyed = false
     loadURL = vi.fn(async () => {})
-    webContents = { stop: vi.fn(), setUserAgent: vi.fn(), on: vi.fn() }
+    webContents = { stop: vi.fn(), setUserAgent: vi.fn(), on: vi.fn(), setWindowOpenHandler: vi.fn() }
     isDestroyed(): boolean { return this.destroyed }
     destroy(): void { this.destroyed = true }
   }
@@ -23,6 +38,27 @@ function createPool(): BrowserWindowPool {
 afterEach(() => vi.useRealTimers())
 
 describe('BrowserWindowPool', () => {
+  it('isolates remote windows and denies permissions and popups', async () => {
+    const pool = createPool()
+    const search = await pool.acquireSearchWindow()
+    const content = await pool.acquireContentWindow()
+    expect(fromPartition).toHaveBeenCalledWith('web-tools')
+    for (const [options] of windowOptions.mock.calls.slice(-2)) {
+      expect(options.webPreferences).toMatchObject({
+        partition: 'web-tools', sandbox: true, webSecurity: true
+      })
+    }
+    expect(permissionCheck.mock.lastCall?.[0]?.(null, 'geolocation', '', {} as never)).toBe(false)
+    const reply = vi.fn()
+    permissionRequest.mock.lastCall?.[0]?.(search.webContents, 'geolocation', reply, {} as never)
+    expect(reply).toHaveBeenCalledWith(false)
+    for (const window of [search, content]) {
+      expect(vi.mocked(window.webContents.setWindowOpenHandler).mock.lastCall?.[0]({} as never))
+        .toEqual({ action: 'deny' })
+    }
+    pool.destroy()
+  })
+
   it('does not stop a reused window when the previous cleanup timeout expires', async () => {
     vi.useFakeTimers()
     const pool = createPool()

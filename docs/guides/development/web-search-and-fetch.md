@@ -46,6 +46,11 @@ source files or allocate workspace web-fetch artifacts. The former search-mode
 parameter and search-body concurrency/inline/artifact budgets are retired.
 See [ADR-0043](../../decisions/0043-search-discovery-and-explicit-fetch.md).
 
+Search and fetch windows share an in-memory Electron session dedicated to web
+tools. Both use Chromium sandboxing and Web security checks. The session denies
+permission checks and requests, and both window types block page-created popups.
+The app can still show the existing search window for interactive verification.
+
 Engine definitions support Bing, Google and DuckDuckGo. Bing degraded pages and
 obviously irrelevant result collections fail with `success: false`. These
 heuristics reject known bad result shapes; they do not prove that accepted pages

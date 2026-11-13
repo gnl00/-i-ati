@@ -17,6 +17,7 @@ import {
 import {
   getWinPosition,
   isMainWindowFullScreen,
+  openExternalWebUrl,
   setWinPosition,
   windowsClose,
   windowsMaximize,
@@ -30,10 +31,7 @@ export function registerSystemHandlers(): void {
   ipcMain.handle(WIN_MAXIMIZE, () => windowsMaximize())
   ipcMain.handle(WIN_CLOSE, () => windowsClose())
   ipcMain.handle(WIN_FULLSCREEN_STATE_GET, () => isMainWindowFullScreen())
-  ipcMain.handle(OPEN_EXTERNAL, (_, url) => {
-    // console.log('main received url', url)
-    shell.openExternal(url)
-  })
+  ipcMain.handle(OPEN_EXTERNAL, (_, url: unknown) => openExternalWebUrl(url))
   ipcMain.handle(OPEN_PATH, async (_, targetPath: string) => {
     try {
       if (!targetPath || typeof targetPath !== 'string') {

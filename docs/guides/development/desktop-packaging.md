@@ -66,7 +66,7 @@ disabled in both builds.
 
 ## Electron 44 compatibility
 
-The project targets Electron `^44.5.0`. Electron 44 requires macOS 13 or later
+The project targets Electron `44.11.3`. Electron 44 requires macOS 13 or later
 and drops Windows ia32 and Linux armv7l distributions. See the upstream
 [breaking changes](https://www.electronjs.org/docs/latest/breaking-changes#breaking-api-changes-440).
 The packaged macOS `Info.plist` declares `LSMinimumSystemVersion: 13.0`.
@@ -76,7 +76,7 @@ The native rebuild tool uses a scoped `@electron/rebuild>node-abi` override to
 Electron 44's ABI. `better-sqlite3` requires `^12.11.1`; the previously locked
 12.6.2 fails to compile against Electron 44's V8 headers. These updates retain
 the existing database API and do not introduce an application schema migration.
-pnpm records the explicitly selected Electron 44.5.0 release in
+pnpm records the explicitly selected Electron 44.11.3 release in
 `minimumReleaseAgeExclude`; the exception is limited to that version.
 
 After installation, run `pnpm exec electron --version` to ensure the runtime

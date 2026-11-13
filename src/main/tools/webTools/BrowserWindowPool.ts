@@ -1,4 +1,4 @@
-import { BrowserWindow } from 'electron'
+import { BrowserWindow, session } from 'electron'
 import { mainWindow } from '@main/main-window'
 import { createLogger } from '@main/logging/LogService'
 import { Semaphore } from './util/Semaphore'
@@ -17,6 +17,11 @@ interface PooledWindow {
 }
 
 const logger = createLogger('BrowserWindowPool')
+const webToolsPreferences = {
+  partition: 'web-tools',
+  sandbox: true,
+  webSecurity: true
+} as const
 
 // about:blank 清理导航的最长等待，超时也放行以免 permit 卡死
 const CLEAR_STATE_TIMEOUT = 2000
@@ -50,6 +55,10 @@ class BrowserWindowPool {
       searchWindowCount: this.config.searchWindowCount,
       contentWindowCount: this.config.contentWindowCount
     })
+
+    const webToolsSession = session.fromPartition(webToolsPreferences.partition)
+    webToolsSession.setPermissionCheckHandler(() => false)
+    webToolsSession.setPermissionRequestHandler((_contents, _permission, callback) => callback(false))
 
     // Create search windows
     for (let i = 0; i < this.config.searchWindowCount; i++) {
@@ -231,13 +240,13 @@ class BrowserWindowPool {
       width,
       height,
       webPreferences: {
+        ...webToolsPreferences,
         offscreen: false,
-        sandbox: false,
-        webSecurity: false,
         images: true
       }
     })
 
+    window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
     window.webContents.setUserAgent(this.config.userAgent)
 
     // Handle window crashes
@@ -256,14 +265,14 @@ class BrowserWindowPool {
     const window = new BrowserWindow({
       show: false,
       webPreferences: {
+        ...webToolsPreferences,
         offscreen: false,
         backgroundThrottling: false,
-        sandbox: false,
-        images: false,
-        webSecurity: false
+        images: false
       }
     })
 
+    window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
     window.webContents.setUserAgent(this.config.userAgent)
 
     // Handle window crashes

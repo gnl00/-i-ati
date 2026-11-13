@@ -7,7 +7,7 @@ allowBuilds:
   protobufjs: true
   sharp: true
 minimumReleaseAgeExclude:
-  - electron@44.5.0
+  - electron@44.11.3
 overrides:
   '@electron/rebuild>node-abi': ^4.35.0
 patchedDependencies:

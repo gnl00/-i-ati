@@ -8,6 +8,13 @@ let mainWindow: BrowserWindow | null = null
 let onWindowCreatedCallback: ((window: BrowserWindow) => void) | null = null
 let appQuitting = false
 
+async function openExternalWebUrl(value: unknown): Promise<void> {
+  if (typeof value !== 'string') return
+  const url = URL.parse(value)
+  if (url?.protocol !== 'https:' && url?.protocol !== 'http:') return
+  await shell.openExternal(url.href)
+}
+
 function getMainWindow(): BrowserWindow | null {
   if (!mainWindow || mainWindow.isDestroyed()) {
     return null
@@ -110,7 +117,9 @@ function createWindow(onCreated?: (window: BrowserWindow) => void): void {
   })
 
   window.webContents.setWindowOpenHandler((details) => {
-    shell.openExternal(details.url)
+    void openExternalWebUrl(details.url).catch((error) => {
+      console.error('Failed to open external URL', error)
+    })
     return { action: 'deny' }
   })
 
@@ -194,6 +203,7 @@ function isMainWindowForeground(): boolean {
 }
 
 export {
+  openExternalWebUrl,
   mainWindow,
   getMainWindow,
   createWindow,
