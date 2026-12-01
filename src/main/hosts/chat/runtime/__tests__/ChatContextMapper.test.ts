@@ -111,7 +111,7 @@ describe('mapChatContext', () => {
         contextCompression: false
       }
       const manager = new ContextManager(replay, requestSpec, { id: 'read-replay', timestamp: 20 })
-      const request = new DefaultExecutableRequestAdapter().adapt(await manager.prepare())
+      const { request } = await manager.prepare()
       const body = new OpenAIAdapter().buildRequest(request)
 
       expect(rawContent.length).toBeGreaterThan(32_000)

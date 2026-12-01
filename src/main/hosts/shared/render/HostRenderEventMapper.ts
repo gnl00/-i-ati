@@ -15,6 +15,9 @@ export class HostRenderEventMapper {
   }
 
   map(event: AgentEvent): HostRenderEvent[] {
+    if (event.type === 'step.delta' && (
+      event.delta.type === 'response_metadata' || event.delta.type === 'finish_reason'
+    )) return []
     const next = this.reducer.apply(event)
     return this.buildHostEvents(event, next)
   }
@@ -56,7 +59,7 @@ export class HostRenderEventMapper {
             toolArgs: event.delta.toolCall.function.arguments
           })
         }
-        if (next.preview) {
+        if (next.preview && event.delta.type !== 'usage_delta') {
           hostEvents.push({
             type: 'host.preview.updated',
             timestamp: event.timestamp,

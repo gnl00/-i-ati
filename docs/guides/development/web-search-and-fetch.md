@@ -416,12 +416,12 @@ unique, six queued SPA requests completed in two waves, and a mixed batch with
 loading/blocked failures did not prevent subsequent successful fetches.
 These are warm, small-sample tool measurements, not universal performance claims.
 
-The Agent dispatcher now groups consecutive `web_fetch` calls whose confirmation
-policy is `not_required`, at most three per group, and passes them to the existing
-executor. Groups settle before the next group starts. Other tools, approval calls
-and user questions preserve their sequencing boundaries. Completion events follow
-actual completion; final results retain original call order. Parent cancellation
-waits for launched calls and prevents later groups from starting.
+The Agent dispatcher runs up to three consecutive approval-free `web_fetch`
+calls at once. Each finished call frees a slot for the next eligible call.
+Other tools, approvals and user questions retain their ordering. The host emits
+each terminal result once and the model receives results in original call order.
+Cancellation stops new admissions and drains in-flight fetches. See
+[ADR 0059](../../decisions/0059-streaming-and-tool-throughput.md).
 
 A real development chat on 2026-10-09 with DeepSeek emitted these three sources in
 one model batch. All started within 1 ms; Python/Vite/Electron finished in

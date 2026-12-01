@@ -260,7 +260,7 @@ async function* withStreamRequestLifecycle(
     adapterPluginId: string
     endpoint: string | undefined
     signal: AbortSignal | null
-    afterFetch: Function
+    afterFetch: () => void
   }
 ): AsyncGenerator<IUnifiedResponse, void, unknown> {
   try {
@@ -288,15 +288,19 @@ export const getRequestErrorMetadata = (error: unknown): RequestErrorMetadata | 
   return (error as RequestErrorWithMetadata)[REQUEST_ERROR_METADATA]
 }
 
-/** Deterministic adapter/extensions/overrides preparation shared by budgeting and dispatch. */
+export interface PreparedUnifiedRequest {
+  readonly request: IUnifiedRequest
+  readonly adapter: Awaited<ReturnType<typeof resolveAdapterForRequest>>
+  readonly body: Record<string, unknown>
+  readonly serializedBody: string
+}
+
+/** One logical model request owns its provider payload and stream parser instance. */
 export const prepareUnifiedRequestBody = async (
   req: IUnifiedRequest
-): Promise<{
-  adapter: Awaited<ReturnType<typeof resolveAdapterForRequest>>
-  body: Record<string, unknown>
-}> => {
-  const pluginConfigs = pluginDb.getPluginConfigs()
+): Promise<PreparedUnifiedRequest> => {
   const plugins = pluginDb.getPlugins()
+  const pluginConfigs = plugins?.length ? undefined : pluginDb.getPluginConfigs()
 
   const adapterPluginId = req.adapterPluginId
 
@@ -309,7 +313,7 @@ export const prepareUnifiedRequestBody = async (
   if (!adapterPluginId) {
     throw new Error('Missing adapter plugin id')
   }
-  const adapter = await resolveAdapterForRequest(adapterPluginId, plugins)
+  const adapter = await resolveAdapterForRequest(adapterPluginId)
 
   const requestBody = adapter.buildRequest(req)
   requestPayloadExtensionPipeline.apply({
@@ -330,16 +334,31 @@ export const prepareUnifiedRequestBody = async (
       requestBody.stream_options.include_usage = true
     }
   }
-  return { adapter, body: requestBody }
+  return { request: req, adapter, body: requestBody, serializedBody: JSON.stringify(requestBody) }
 }
 
-export const unifiedChatRequest = async (
-  req: IUnifiedRequest,
+type UnifiedChatResponse = IUnifiedResponse | AsyncIterable<IUnifiedResponse> | undefined
+type FetchLifecycle = [signal: AbortSignal | null, beforeFetch: () => void, afterFetch: () => void]
+
+export function unifiedChatRequest(
+  request: IUnifiedRequest & { stream: false }, ...lifecycle: FetchLifecycle
+): Promise<IUnifiedResponse>
+export function unifiedChatRequest(
+  request: IUnifiedRequest, ...lifecycle: FetchLifecycle
+): Promise<UnifiedChatResponse>
+export async function unifiedChatRequest(
+  request: IUnifiedRequest, ...lifecycle: FetchLifecycle
+): Promise<UnifiedChatResponse> {
+  return sendPreparedUnifiedRequest(await prepareUnifiedRequestBody(request), ...lifecycle)
+}
+
+export const sendPreparedUnifiedRequest = async (
+  prepared: PreparedUnifiedRequest,
   signal: AbortSignal | null,
-  beforeFetch: Function,
-  afterFetch: Function
-): Promise<any> => {
-  const { adapter, body: requestBody } = await prepareUnifiedRequestBody(req)
+  beforeFetch: () => void,
+  afterFetch: () => void
+): Promise<UnifiedChatResponse> => {
+  const { request: req, adapter, body, serializedBody } = prepared
   const adapterPluginId = req.adapterPluginId
   const headers = adapter.buildHeaders(req)
   beforeFetch()
@@ -350,9 +369,7 @@ export const unifiedChatRequest = async (
     // Use adapter to construct complete endpoint URL
     const resolvedEndpoint: string = adapter.getEndpoint(req.baseUrl, req)
     endpoint = resolvedEndpoint
-    const outboundRequestBody = { ...requestBody }
-    const serializedRequestBody = JSON.stringify(outboundRequestBody)
-
+    signal?.throwIfAborted()
     logger.info('request.dispatch', {
       baseUrl: req.baseUrl,
       adapterPluginId,
@@ -360,7 +377,7 @@ export const unifiedChatRequest = async (
       endpoint: resolvedEndpoint,
       stream: req.stream ?? true
     })
-    await logRequestBodyIfDebugEnabled(outboundRequestBody, serializedRequestBody, requestLogId, {
+    await logRequestBodyIfDebugEnabled(body, serializedBody, requestLogId, {
       baseUrl: req.baseUrl,
       adapterPluginId,
       model: req.model,
@@ -372,12 +389,16 @@ export const unifiedChatRequest = async (
       method: 'POST',
       headers,
       signal,
-      body: serializedRequestBody
+      body: serializedBody
     })
 
     if (!fetchResponse.ok) {
       const rawText = await fetchResponse.text()
-      let errorJson: any = null
+      let errorJson: {
+        request_id?: string
+        message?: string
+        error?: { request_id?: string; message?: string }
+      } | null = null
       try {
         errorJson = rawText ? JSON.parse(rawText) : null
       } catch {
@@ -430,7 +451,7 @@ export const unifiedChatRequest = async (
       const response = adapter.parseResponse(await fetchResponse.json())
       return response
     }
-  } catch (error: any) {
+  } catch (error) {
     throw enrichAndLogRequestError(error, req, adapterPluginId, endpoint, signal)
   } finally {
     if (shouldRunAfterFetch) {
@@ -441,11 +462,11 @@ export const unifiedChatRequest = async (
 
 const FORBIDDEN_OVERRIDE_KEYS = new Set(['stream', 'messages', 'tools', 'model'])
 
-const isPlainObject = (value: any): value is Record<string, any> => {
+const isPlainObject = (value: unknown): value is Record<string, unknown> => {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value)
 }
 
-const hasForbiddenKey = (obj: any): boolean => {
+const hasForbiddenKey = (obj: unknown): boolean => {
   if (!isPlainObject(obj)) return false
   for (const [key, value] of Object.entries(obj)) {
     if (FORBIDDEN_OVERRIDE_KEYS.has(key)) return true
@@ -459,7 +480,7 @@ const hasForbiddenKey = (obj: any): boolean => {
   return false
 }
 
-const applyRequestOverrides = (target: any, overrides: Record<string, any>): void => {
+const applyRequestOverrides = (target: Record<string, unknown>, overrides: Record<string, unknown>): void => {
   if (hasForbiddenKey(overrides)) {
     logger.warn('request_overrides.forbidden_keys_ignored')
     return
@@ -467,7 +488,7 @@ const applyRequestOverrides = (target: any, overrides: Record<string, any>): voi
   mergeDeep(target, overrides)
 }
 
-const mergeDeep = (target: any, source: any): void => {
+const mergeDeep = (target: unknown, source: unknown): void => {
   if (!isPlainObject(source) || !isPlainObject(target)) {
     return
   }

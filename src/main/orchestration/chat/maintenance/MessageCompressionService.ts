@@ -19,6 +19,11 @@ const DEFAULT_TRIGGER_TOKEN_RATIO = 0.7
 const RECENT_MESSAGE_PAIRS_TO_KEEP = 1
 const logger = createLogger('MessageCompressionService')
 
+export interface MeasuredCompressionStrategy extends CompressionStrategy {
+  usedTokenCount: number
+  compressedMessageCount: number
+}
+
 export type CompressionJob = {
   chatId: number
   chatUuid: string
@@ -61,58 +66,22 @@ export class MessageCompressionService {
     existingSummaries: CompressedSummaryEntity[],
     model: AccountModel,
     config?: CompressionConfig
-  ): CompressionStrategy {
-    messages = messages.filter((message) => !isTransportDeliveryMessage(message.body))
-    // 1. 创建已被压缩的消息 ID 集合
-    const compressedIds = this.buildCompressedIdSet(existingSummaries)
-
-    // 2. 过滤掉已被压缩的消息
-    const uncompressedMessages = messages.filter((m) => m.id && !compressedIds.has(m.id))
-
-    // 3. 检查是否需要压缩
-    if (!config) {
-      return {
-        shouldCompress: false,
-        messagesToCompress: [],
-        messagesToKeep: uncompressedMessages.map((m) => m.id!),
-        existingSummaries
-      }
-    }
-
-    const usedTokenCount = this.countContextTokens(uncompressedMessages, model.id)
-    const shouldCompress = this.shouldCompress(
-      usedTokenCount,
-      this.resolveContextWindowTokens(model),
-      config
-    )
-
-    if (!shouldCompress) {
-      return {
-        shouldCompress: false,
-        messagesToCompress: [],
-        messagesToKeep: uncompressedMessages.map((m) => m.id!),
-        existingSummaries
-      }
-    }
-
-    const sortedMessages = [...uncompressedMessages].sort((a, b) => (a.id || 0) - (b.id || 0))
-    const { messagesToCompress, messagesToKeep } =
-      this.selectRecentMessagePairWindow(sortedMessages)
-
-    if (messagesToCompress.length === 0) {
-      return {
-        shouldCompress: false,
-        messagesToCompress: [],
-        messagesToKeep,
-        existingSummaries
-      }
-    }
+  ): MeasuredCompressionStrategy {
+    const covered = this.buildCompressedIdSet(existingSummaries)
+    const remaining = messages.filter(message =>
+      message.id && !covered.has(message.id) && !isTransportDeliveryMessage(message.body))
+    const usedTokenCount = config ? this.countContextTokens(remaining, model.id) : 0
+    const overThreshold = this.shouldCompress(usedTokenCount, this.resolveContextWindowTokens(model), config)
+    const selection = overThreshold
+      ? this.selectRecentMessagePairWindow(remaining.sort((a, b) => a.id! - b.id!))
+      : { messagesToCompress: [], messagesToKeep: this.collectMessageIds(remaining) }
 
     return {
-      shouldCompress: true,
-      messagesToCompress,
-      messagesToKeep,
-      existingSummaries
+      ...selection,
+      shouldCompress: selection.messagesToCompress.length > 0,
+      existingSummaries,
+      usedTokenCount,
+      compressedMessageCount: covered.size
     }
   }
 
@@ -248,7 +217,7 @@ export class MessageCompressionService {
   /**
    * 执行压缩
    */
-  async compress(job: CompressionJob): Promise<CompressionResult> {
+  async compress(job: CompressionJob, prepared?: MeasuredCompressionStrategy): Promise<CompressionResult> {
     const { chatId, chatUuid, messages, model, account, providerDefinition, config, usage } = job
     if (!config || !config.enabled) {
       return { success: false, error: 'Compression disabled' }
@@ -267,10 +236,11 @@ export class MessageCompressionService {
       const existingSummaries = chatDb.getActiveCompressedSummariesByChatId(chatId)
 
       // 4. 分析压缩策略
-      const strategy = this.analyzeCompressionStrategy(messages, existingSummaries, model, config)
-      const compressedIds = this.buildCompressedIdSet(existingSummaries)
-      const uncompressedMessages = messages.filter((m) => m.id && !compressedIds.has(m.id))
-      const usedTokenCount = this.countContextTokens(uncompressedMessages, model.id)
+      // A different maintenance operation may have published a summary since planning.
+      const sameCoverage = prepared && prepared.existingSummaries.length === existingSummaries.length
+        && existingSummaries.every((summary, index) => summary.id === prepared.existingSummaries[index].id)
+      const strategy = sameCoverage ? prepared : this.analyzeCompressionStrategy(messages, existingSummaries, model, config)
+      const { usedTokenCount } = strategy
       const contextWindowTokens = this.resolveContextWindowTokens(model)
       const triggerTokenRatio = this.resolveTriggerTokenRatio(config)
       const tokenUsageRatio = contextWindowTokens
@@ -290,8 +260,8 @@ export class MessageCompressionService {
         modelId: model.id,
         messageCount: messages.length,
         activeSummaryCount: existingSummaries.length,
-        compressedMessageCount: compressedIds.size,
-        uncompressedMessageCount: uncompressedMessages.length,
+        compressedMessageCount: strategy.compressedMessageCount,
+        uncompressedMessageCount: strategy.messagesToCompress.length + strategy.messagesToKeep.length,
         messagesToCompressCount: strategy.messagesToCompress.length,
         usedTokenCount,
         contextWindowTokens,
@@ -322,10 +292,8 @@ export class MessageCompressionService {
       }
 
       // 5. 获取需要压缩的消息
-      const messagesToCompress = messages.filter(
-        (m) =>
-          m.id && strategy.messagesToCompress.includes(m.id) && !isTransportDeliveryMessage(m.body)
-      )
+      const selectedIds = new Set(strategy.messagesToCompress)
+      const messagesToCompress = messages.filter(message => message.id && selectedIds.has(message.id))
       const cumulativeMessageIds = this.buildCumulativeMessageIds(
         existingSummaries,
         strategy.messagesToCompress
@@ -396,11 +364,12 @@ export class MessageCompressionService {
         triggerTokenRatio,
         compressionRatio
       }
-    } catch (error: any) {
-      // console.error('[Compression] Failed to compress:', error)
+    } catch (error) {
       return {
         success: false,
-        error: error.message || 'Unknown error'
+        error: error && typeof error === 'object' && 'message' in error && typeof error.message === 'string'
+          ? error.message || 'Unknown error'
+          : 'Unknown error'
       }
     } finally {
       // 9. 清除压缩标记

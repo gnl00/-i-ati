@@ -1,20 +1,22 @@
 import { AppConfigStore, ChatModelContextResolver } from '../config'
-import { createUnifiedRequest, type CreateUnifiedRequestInput } from '@main/request/UnifiedRequestFactory'
+import { createUnifiedRequest } from '@main/request/UnifiedRequestFactory'
 import { unifiedChatRequest } from '@main/request/index'
 import { resolveRequestOverrides } from '@main/request/overrides'
 import { isVisionModel, resolveVisionModelRef } from '@shared/services/ChatModelResolver'
 
+type VisionModelRequest = IUnifiedRequest & { stream: false }
+
 export type VisionRequestFn = (
-  req: IUnifiedRequest,
+  req: VisionModelRequest,
   signal: AbortSignal | null,
-  beforeFetch: Function,
-  afterFetch: Function
+  beforeFetch: () => void,
+  afterFetch: () => void
 ) => Promise<IUnifiedResponse>
 
 export type VisionRequestServiceDeps = {
   appConfigStore?: Pick<AppConfigStore, 'requireConfig'>
   modelContextResolver?: Pick<ChatModelContextResolver, 'resolve'>
-  createRequest?: (input: CreateUnifiedRequestInput) => IUnifiedRequest
+  createRequest?: (input: VisionModelRequest) => VisionModelRequest
   request?: VisionRequestFn
   timeoutMs?: number
 }
@@ -87,7 +89,7 @@ export const sanitizeVisionErrorReason = (reason: string, secrets: string[] = []
 export class VisionRequestService {
   private readonly appConfigStore: Pick<AppConfigStore, 'requireConfig'>
   private readonly modelContextResolver: Pick<ChatModelContextResolver, 'resolve'>
-  private readonly createRequest: (input: CreateUnifiedRequestInput) => IUnifiedRequest
+  private readonly createRequest: NonNullable<VisionRequestServiceDeps['createRequest']>
   private readonly request: VisionRequestFn
   private readonly timeoutMs: number
 
@@ -185,7 +187,7 @@ export class VisionRequestService {
   }
 
   private async requestWithTimeout(
-    request: IUnifiedRequest,
+    request: VisionModelRequest,
     timeoutLabel: string,
     timeoutMs = this.timeoutMs,
     signal?: AbortSignal
@@ -203,13 +205,13 @@ export class VisionRequestService {
     })
     const abortPromise = signal
       ? new Promise<never>((_, reject) => {
-          const onAbort = () => {
+          const onAbort = (): void => {
             controller.abort()
             const error = new Error(`${timeoutLabel} aborted`)
             error.name = 'AbortError'
             reject(error)
           }
-          removeAbortListener = () => signal.removeEventListener('abort', onAbort)
+          removeAbortListener = (): void => signal.removeEventListener('abort', onAbort)
           signal.addEventListener('abort', onAbort, { once: true })
           if (signal.aborted) {
             onAbort()

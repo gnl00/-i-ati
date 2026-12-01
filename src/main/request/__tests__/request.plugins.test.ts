@@ -187,10 +187,10 @@ describe('unifiedChatRequest plugin gating', () => {
         finishReason: 'stop'
       }))
     }
-    resolveAdapterForRequest.mockResolvedValue(adapter)
+    resolveAdapterForRequest.mockReturnValue(adapter)
     const fetchMock = vi.fn(async () => ({
       ok: true,
-      json: async () => ({ ok: true })
+      json: async (): Promise<{ ok: boolean }> => ({ ok: true })
     }))
     vi.stubGlobal('fetch', fetchMock)
 
@@ -232,6 +232,40 @@ describe('unifiedChatRequest plugin gating', () => {
     expect(afterFetch).toHaveBeenCalledTimes(1)
   })
 
+  it('sends the budgeted bytes and checks the current plugin selection for the next request', async () => {
+    getPluginConfigs.mockReturnValue([])
+    getPlugins.mockReturnValue([])
+    isRequestAdapterPluginEnabled.mockReturnValue(true)
+    const buildRequest = vi.fn(() => ({ stream: false, counter: 1 }))
+    resolveAdapterForRequest.mockReturnValue({
+      buildRequest,
+      buildHeaders: () => ({}),
+      supportsStreamOptionsUsage: () => false,
+      getEndpoint: () => 'https://example.invalid/',
+      parseResponse: () => ({ content: 'done' })
+    })
+    const fetchMock = vi.fn(async () => ({ ok: true, json: async (): Promise<object> => ({}) }))
+    vi.stubGlobal('fetch', fetchMock)
+    const { prepareUnifiedRequestBody, sendPreparedUnifiedRequest } = await import('../index')
+    const request = createTestUnifiedRequest({ stream: false, requestOverrides: { counter: 2 } })
+    const prepared = await prepareUnifiedRequestBody(request)
+    expect(prepared.serializedBody).toBe('{"stream":false,"counter":2}')
+    await sendPreparedUnifiedRequest(prepared, null, vi.fn(), vi.fn())
+    expect(fetchMock).toHaveBeenCalledWith('https://example.invalid/', expect.objectContaining({
+      body: prepared.serializedBody
+    }))
+    expect(buildRequest).toHaveBeenCalledOnce()
+    expect(getPlugins).toHaveBeenCalledOnce()
+
+    const controller = new AbortController()
+    controller.abort()
+    await expect(sendPreparedUnifiedRequest(prepared, controller.signal, vi.fn(), vi.fn())).rejects.toThrow()
+    isRequestAdapterPluginEnabled.mockReturnValue(false)
+    await expect(prepareUnifiedRequestBody(request)).rejects.toThrow('Request adapter plugin disabled')
+    expect(getPlugins).toHaveBeenCalledTimes(2)
+    expect(fetchMock).toHaveBeenCalledOnce()
+  })
+
   it('applies selected payload extensions before request overrides', async () => {
     getPluginConfigs.mockReturnValue([{ id: 'openai-chat-compatible-adapter', enabled: true }])
     getPlugins.mockReturnValue([])
@@ -263,10 +297,10 @@ describe('unifiedChatRequest plugin gating', () => {
         finishReason: 'stop'
       }))
     }
-    resolveAdapterForRequest.mockResolvedValue(adapter)
+    resolveAdapterForRequest.mockReturnValue(adapter)
     const fetchMock = vi.fn(async () => ({
       ok: true,
-      json: async () => ({ ok: true })
+      json: async (): Promise<{ ok: boolean }> => ({ ok: true })
     }))
     vi.stubGlobal('fetch', fetchMock)
 

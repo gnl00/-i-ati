@@ -34,7 +34,7 @@ Documentation: [Agent runtime](../README.md)
 
 一句话：
 
-- `context/ContextManager.prepare()` 负责“协议请求长什么样”
+- `ContextManager.prepare()` 选择上下文，使用执行器准备候选请求，返回通过预算检查的发送输入
 - `runtime/model` 负责“怎么接到当前可执行设施上、怎么真正执行请求、怎么把 provider 响应规范化，以及怎么把响应流变成 step facts”
 - typed content parts 到当前统一请求消息格式的保真映射，也属于这一层
 - think tag 状态和 tool call 拼接状态，也都属于这一层的显式 parser state
@@ -45,3 +45,7 @@ Documentation: [Agent runtime](../README.md)
 - `tool_call_ready` 不要求前面必须已有 `tool_call_started`
 - 如果 parser 在同一个 chunk 同时拿到名字和完整参数，可以直接产出 `tool_call_ready`
 - 如果同时选择把 started 也发出来，语义顺序仍应按 started -> ready 解释
+
+每个 provider 请求持有独立的适配器实例和响应流状态。Claude 的工具组装、消息标识和结束原因，以及 Responses 和 Gemini 的模型回退值，都随请求释放。重试限于开始消费流之前，并复用本次已经计量的请求体和序列化字节。
+
+工具参数分片按调用 ID 或 index 归组。增量扫描器记录嵌套深度、字符串及转义状态，根对象或数组闭合后再校验完整 JSON。provider 的参数快照替换缓冲区并重置扫描位置。同一个调用只发布一次 ready，显式完成的分片保留原有完成语义。

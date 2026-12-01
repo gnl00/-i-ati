@@ -39,8 +39,8 @@ Reservation is stored in the existing run registry and released on all failure p
 ## Model history ownership
 
 Model reads use validated compression coverage plus the uncovered tail. Coverage must
-match the complete existing chat prefix, verified using IDs without loading covered
-bodies. A tail beginning with a tool result invalidates the summary boundary. Invalid
+match the complete model-visible prefix. Validation checks membership by ID and reads
+only omitted rows to recognize explicit and legacy Telegram delivery copies. A tail beginning with a tool result invalidates the summary boundary. Invalid
 coverage falls back to complete raw history; no fixed message-count truncation applies.
 UI hydration remains a separate complete-history operation. Submit no longer broadcasts
 that history. This reduces body mapping and IPC work while retaining recoverability.

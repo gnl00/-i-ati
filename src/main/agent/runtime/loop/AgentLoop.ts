@@ -242,7 +242,8 @@ export class DefaultAgentLoop implements AgentLoop {
       { id: input.run.runId, timestamp: startedAt },
       {
         compress: dependencies.compressContext,
-        measureRequest: dependencies.modelStreamExecutor.measureRequest?.bind(
+        executableRequestAdapter: dependencies.executableRequestAdapter,
+        prepareRequest: dependencies.modelStreamExecutor.prepareRequest?.bind(
           dependencies.modelStreamExecutor
         )
       }
@@ -277,10 +278,9 @@ export class DefaultAgentLoop implements AgentLoop {
       })
 
       try {
-        const request = await context.prepare(input.signal)
-        const executableRequest = dependencies.executableRequestAdapter.adapt(request)
+        const execution = await context.prepare(input.signal)
         const responseStream = await dependencies.modelStreamExecutor.execute({
-          request: executableRequest,
+          ...execution,
           signal: input.signal
         })
         let parserState = createInitialModelResponseParserState()

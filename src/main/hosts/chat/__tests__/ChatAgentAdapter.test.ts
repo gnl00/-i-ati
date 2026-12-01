@@ -143,7 +143,7 @@ describe('ChatAgentAdapter', () => {
     })
   })
 
-  it('emits final assistant message creation after finalizeRun', async () => {
+  it.each([false, true])('emits the final assistant exactly once in post-run history (already persisted: %s)', async alreadyPersisted => {
     const adapter = new ChatAgentAdapter(preparationPipeline as any, finalizeService as any)
     const usage = {
       promptTokens: 12,
@@ -173,6 +173,11 @@ describe('ChatAgentAdapter', () => {
     finalizeService.finalizeAssistantMessage.mockResolvedValue(finalizedAssistantMessage)
     finalizeService.finalizeChatEntity.mockReturnValue(finalizedChat)
 
+    const user = prepared.chatContext.createdMessages[0]
+    const draft = { id: 102, body: { role: 'assistant', content: 'draft' } }
+    const toolResult = { id: 103, body: { role: 'tool', content: 'result' } }
+    const messageEntities = alreadyPersisted ? [user, draft, toolResult] : [user]
+
     const emitter = {
       emit: vi.fn()
     } as any
@@ -185,7 +190,7 @@ describe('ChatAgentAdapter', () => {
         chatModelRef: { modelId: 'model-1', accountId: 'account-1' }
       } as any,
       runSpec: prepared.runSpec as any,
-      chatContext: prepared.chatContext as any,
+      chatContext: { ...prepared.chatContext, messageEntities },
       stepResult: {
         usage
       },
@@ -216,10 +221,9 @@ describe('ChatAgentAdapter', () => {
     })
     expect(result.runResult.assistantMessageId).toBe(102)
     expect(result.runResult.usage).toEqual(usage)
-    expect(result.postRunInput.messageBuffer).toEqual([
-      ...prepared.chatContext.messageEntities,
-      finalizedAssistantMessage
-    ])
+    expect(result.postRunInput.messageBuffer).toEqual(alreadyPersisted
+      ? [user, finalizedAssistantMessage, toolResult]
+      : [user, finalizedAssistantMessage])
     expect(result.postRunInput.usage).toEqual(usage)
   })
 

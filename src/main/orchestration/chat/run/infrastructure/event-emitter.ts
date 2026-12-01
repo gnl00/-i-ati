@@ -10,7 +10,8 @@ import type {
   RunEventMeta,
   RunEventSink
 } from '@main/agent/contracts'
-import type { RunEventEnvelope, RunEventPayloads, RunEventType } from '@shared/run/events'
+import { DesktopPreviewTransport } from './desktopPreviewTransport'
+import type { RunEvent, RunEventEnvelope, RunEventPayloads, RunEventType } from '@shared/run/events'
 import { CHAT_HOST_EVENTS } from '@shared/chat/host-events'
 import { CHAT_RENDER_EVENTS } from '@shared/chat/render-events'
 import { RUN_TOOL_EVENTS } from '@shared/run/tool-events'
@@ -21,6 +22,16 @@ const TRANSPORT_ONLY_RUN_EVENTS = new Set<RunEventType>([
   RUN_TOOL_EVENTS.TOOL_EXECUTION_OUTPUT
 ])
 
+function sendToDesktop(event: RunEvent): void {
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    try {
+      mainWindow.webContents.send(RUN_EVENT, event)
+    } catch (error) {
+      console.warn('[RunEventEmitter] Chat IPC delivery failed', error)
+    }
+  }
+}
+
 export class RunEventEmitter implements RunEventEmitterContract {
   private sequence = 0
   private readonly adapters: HostOutputAdapter[]
@@ -28,16 +39,15 @@ export class RunEventEmitter implements RunEventEmitterContract {
   constructor(
     private readonly meta: RunEventMeta,
     sinks: RunEventSink[] = [],
-    private readonly dispatcher = new HostOutputDispatcher()
+    private readonly dispatcher = new HostOutputDispatcher(),
+    desktopPreviewTransport = new DesktopPreviewTransport(sendToDesktop)
   ) {
     this.adapters = [
       {
         name: 'Chat IPC adapter',
         accepts: (output): boolean => output.kind === 'run',
         deliver: (output): void | Promise<void> => {
-          if (output.kind === 'run' && mainWindow && !mainWindow.isDestroyed()) {
-            mainWindow.webContents.send(RUN_EVENT, output.event)
-          }
+          if (output.kind === 'run') desktopPreviewTransport.deliver(output.event as RunEvent)
         }
       },
       ...sinks.map(
@@ -99,9 +109,11 @@ export class RunEventEmitter implements RunEventEmitterContract {
 }
 
 export class RunEventEmitterFactory {
+  readonly desktopPreviews = new DesktopPreviewTransport(sendToDesktop)
+
   constructor(private readonly dispatcher = new HostOutputDispatcher()) {}
   create(meta: RunEventMeta, sinks: RunEventSink[] = []): RunEventEmitter {
-    return new RunEventEmitter(meta, sinks, this.dispatcher)
+    return new RunEventEmitter(meta, sinks, this.dispatcher, this.desktopPreviews)
   }
 
   createOptional(

@@ -3,14 +3,16 @@ import { DefaultModelStreamExecutor } from '../ModelStreamExecutor'
 import type { ModelResponseChunk } from '../ModelResponseChunk'
 import { createTestUnifiedRequest } from '@main/request/__tests__/helpers'
 
-const { unifiedChatRequestMock, getRequestErrorMetadataMock, loggerWarnMock } = vi.hoisted(() => ({
-  unifiedChatRequestMock: vi.fn(),
+const { sendPreparedMock, prepareRequestMock, getRequestErrorMetadataMock, loggerWarnMock } = vi.hoisted(() => ({
+  sendPreparedMock: vi.fn(),
+  prepareRequestMock: vi.fn(),
   getRequestErrorMetadataMock: vi.fn(),
   loggerWarnMock: vi.fn()
 }))
 
 vi.mock('@main/request/index', () => ({
-  unifiedChatRequest: unifiedChatRequestMock,
+  sendPreparedUnifiedRequest: sendPreparedMock,
+  prepareUnifiedRequestBody: prepareRequestMock,
   getRequestErrorMetadata: getRequestErrorMetadataMock
 }))
 
@@ -26,7 +28,10 @@ vi.mock('@main/logging/LogService', () => ({
 describe('DefaultModelStreamExecutor', () => {
   beforeEach(() => {
     vi.resetModules()
-    unifiedChatRequestMock.mockReset()
+    sendPreparedMock.mockReset()
+    prepareRequestMock.mockReset().mockImplementation(async request => ({
+      request, adapter: {}, body: { model: request.model }, serializedBody: JSON.stringify({ model: request.model })
+    }))
     getRequestErrorMetadataMock.mockReset()
     loggerWarnMock.mockReset()
   })
@@ -40,7 +45,7 @@ describe('DefaultModelStreamExecutor', () => {
   it('retries once for retriable pre-stream network failures', async () => {
     const networkError = new TypeError('fetch failed')
 
-    unifiedChatRequestMock
+    sendPreparedMock
       .mockRejectedValueOnce(networkError)
       .mockResolvedValueOnce({
         id: 'resp-1',
@@ -67,7 +72,9 @@ describe('DefaultModelStreamExecutor', () => {
       chunks.push(chunk)
     }
 
-    expect(unifiedChatRequestMock).toHaveBeenCalledTimes(2)
+    expect(prepareRequestMock).toHaveBeenCalledTimes(1)
+    expect(sendPreparedMock).toHaveBeenCalledTimes(2)
+    expect(sendPreparedMock.mock.calls[0][0]).toBe(sendPreparedMock.mock.calls[1][0])
     expect(loggerWarnMock).toHaveBeenCalledWith('request.retry_scheduled', expect.objectContaining({
       attempt: 1,
       nextAttempt: 2,
@@ -88,10 +95,20 @@ describe('DefaultModelStreamExecutor', () => {
     ])
   })
 
+  it('dispatches the exact prepared request selected by the context budget', async () => {
+    const executor = new DefaultModelStreamExecutor()
+    const request = createStreamRequest()
+    const prepared = await executor.prepareRequest(request)
+    sendPreparedMock.mockResolvedValue({ id: 'response', model: 'test-model', content: 'ok' })
+    await executor.execute({ request, prepared })
+    expect(prepareRequestMock).toHaveBeenCalledOnce()
+    expect(sendPreparedMock.mock.calls[0][0]).toBe(prepared)
+  })
+
   it('does not retry non-retriable request errors', async () => {
     const error = new Error('bad request')
 
-    unifiedChatRequestMock.mockRejectedValueOnce(error)
+    sendPreparedMock.mockRejectedValueOnce(error)
     getRequestErrorMetadataMock.mockReturnValue({
       kind: 'unknown',
       retriable: false,
@@ -107,12 +124,12 @@ describe('DefaultModelStreamExecutor', () => {
       request: createStreamRequest()
     })).rejects.toThrow('bad request')
 
-    expect(unifiedChatRequestMock).toHaveBeenCalledTimes(1)
+    expect(sendPreparedMock).toHaveBeenCalledTimes(1)
     expect(loggerWarnMock).not.toHaveBeenCalled()
   })
 
   it('normalizes response output_item.done tool calls as snapshot arguments', async () => {
-    unifiedChatRequestMock.mockResolvedValueOnce({
+    sendPreparedMock.mockResolvedValueOnce({
       [Symbol.asyncIterator]: async function *() {
         yield {
           id: 'call_1',
@@ -177,7 +194,7 @@ describe('DefaultModelStreamExecutor', () => {
   })
 
   it('normalizes response.function_call_arguments.done tool calls as snapshot arguments', async () => {
-    unifiedChatRequestMock.mockResolvedValueOnce({
+    sendPreparedMock.mockResolvedValueOnce({
       [Symbol.asyncIterator]: async function *() {
         yield {
           id: 'call_2',
@@ -240,7 +257,7 @@ describe('DefaultModelStreamExecutor', () => {
     const controller = new AbortController()
     const networkError = new TypeError('fetch failed')
 
-    unifiedChatRequestMock.mockRejectedValueOnce(networkError)
+    sendPreparedMock.mockRejectedValueOnce(networkError)
     getRequestErrorMetadataMock.mockReturnValue({
       kind: 'network',
       retriable: true,
@@ -275,6 +292,6 @@ describe('DefaultModelStreamExecutor', () => {
       name: 'AbortError'
     })
 
-    expect(unifiedChatRequestMock).toHaveBeenCalledTimes(1)
+    expect(sendPreparedMock).toHaveBeenCalledTimes(1)
   })
 })

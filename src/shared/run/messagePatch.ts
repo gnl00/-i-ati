@@ -1,4 +1,22 @@
-import type { MessageSegmentPatch } from '../chat/render-events'
+import type { MessageSegmentPatch, PreviewSegmentAppend } from '../chat/render-events'
+
+/** A missing prefix requires a snapshot from the active run before further appends. */
+export function expandPreviewAppend(
+  message: MessageEntity | null | undefined,
+  append: PreviewSegmentAppend
+): MessageSegmentPatch | undefined {
+  const last = message?.body.segments?.at(-1)
+  if (!message || !last || last.type !== append.segmentType ||
+      last.segmentId !== append.segmentId || last.content.length !== append.offset) {
+    return undefined
+  }
+  const segment = { ...last, content: last.content + append.text }
+  if (last.type === 'reasoning') return { segment }
+
+  const content = message.body.content
+  if (typeof content !== 'string' || content.length !== append.contentOffset) return undefined
+  return { segment, content: content + append.text }
+}
 
 export function areToolCallsEquivalent(
   previous: IToolCall[] | undefined,

@@ -93,6 +93,12 @@ export class ChatAgentAdapter {
     chatEventMapper.emitMessageCreated(updatedAssistantMessage)
     chatEventMapper.emitChatUpdated(finalizedChat)
 
+    const messageBuffer = [...chatContext.messageEntities]
+    const committedIndex = messageBuffer.findIndex(message =>
+      updatedAssistantMessage.id !== undefined && message.id === updatedAssistantMessage.id)
+    if (committedIndex >= 0) messageBuffer[committedIndex] = updatedAssistantMessage
+    else messageBuffer.push(updatedAssistantMessage)
+
     return {
       runResult: {
         userMessageId: chatContext.createdMessages[0]?.id,
@@ -103,7 +109,7 @@ export class ChatAgentAdapter {
       postRunInput: {
         submissionId: input.submissionId,
         chatEntity: finalizedChat,
-        messageBuffer: [...chatContext.messageEntities, updatedAssistantMessage],
+        messageBuffer,
         content: expandTextAttachments(input.input.textCtx, input.input.textAttachments),
         modelContext: runSpec.modelContext,
         usage

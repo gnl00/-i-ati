@@ -4,8 +4,9 @@ import { CHAT_HOST_EVENTS } from '@shared/chat/host-events'
 import { RUN_LIFECYCLE_EVENTS } from '@shared/run/lifecycle-events'
 import type { RunEvent } from '@shared/run/events'
 
-const ipc = vi.hoisted(() => ({ handler: undefined as ((event: RunEvent) => void) | undefined, stop: vi.fn() }))
+const ipc = vi.hoisted(() => ({ handler: undefined as ((event: RunEvent) => void) | undefined, stop: vi.fn(), replay: vi.fn<(id?: string) => Promise<void>>(() => Promise.resolve()) }))
 vi.mock('@renderer/infrastructure/ipc', () => ({
+  invokeRunPreviewReplay: ipc.replay,
   subscribeRunEvents: vi.fn((handler: (event: RunEvent) => void) => {
     ipc.handler = handler
     return ipc.stop
@@ -38,6 +39,7 @@ beforeAll(async () => {
 })
 beforeEach(() => {
   ipc.stop.mockClear()
+  ipc.replay.mockClear()
   store.setState({ currentChatUuid: 'tg-chat', currentChatId: 1, messages: [],
     transcriptBuffersByChatUuid: {}, runUiByChatUuid: {}, chatSkillsRevisionByChatUuid: {}, preview: { message: null },
     runPhase: 'idle', postRunJobs: { title: 'idle', compression: 'idle' } })
@@ -46,6 +48,29 @@ beforeEach(() => {
 afterEach(() => { release?.(); release = undefined })
 
 describe('app run ingress', () => {
+  it('recovers a missing prefix on subscription and applies checked appends to a background chat', async () => {
+    expect(ipc.replay).toHaveBeenCalledOnce()
+    store.setState({ currentChatUuid: 'other-chat' })
+    const append = { segmentId: 'preview:t', segmentType: 'text', offset: 2, contentOffset: 2, text: ' x' }
+    await emit(event(CHAT_RENDER_EVENTS.PREVIEW_SEGMENT_APPENDED, append))
+    await emit(event(CHAT_RENDER_EVENTS.PREVIEW_SEGMENT_APPENDED, append))
+    expect(ipc.replay.mock.calls).toEqual([[], ['remote-run']])
+    expect(store.getState().preview.message).toBeNull()
+
+    const snapshot = message(1, '  ')
+    snapshot.body.segments = [{ type: 'text', segmentId: append.segmentId, content: '  ', timestamp: 1 }]
+    await emit(event(CHAT_RENDER_EVENTS.PREVIEW_UPDATED, { message: snapshot }))
+    await emit(event(CHAT_RENDER_EVENTS.PREVIEW_SEGMENT_APPENDED, append))
+    const body = store.getState().transcriptBuffersByChatUuid['tg-chat'].preview.message?.body
+    expect(body?.content).toBe('   x')
+    expect(body?.segments?.[0]).toMatchObject({ content: '   x' })
+    expect(store.getState().preview.message).toBeNull()
+    release?.()
+    expect(store.getState().transcriptBuffersByChatUuid['tg-chat'].preview.message).toBeNull()
+    release = ingress.retainChatRunIngress()
+    expect(ipc.replay.mock.calls.at(-1)).toEqual([])
+  })
+
   it('reflects remote chat approval mode without changing the selected background chat', async () => {
     store.setState({ permissionApprovalMode: 'manual', chatList: [
       { id: 1, uuid: 'tg-chat', title: 'TG', messages: [], createTime: 1, updateTime: 1, permissionApprovalMode: 'manual' },

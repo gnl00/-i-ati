@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 
-import { act } from 'react'
+import { act, type ReactElement } from 'react'
+import type { UseMessageTypewriterReturn } from '../../typewriter/use-message-typewriter'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AssistantTextSegmentList } from '../renderers/AssistantTextSegmentList'
@@ -12,7 +13,7 @@ const typewriterMock = vi.hoisted(() => ({
 }))
 
 vi.mock('../../typewriter/use-message-typewriter', () => ({
-  useMessageTypewriter: (props: unknown) => {
+  useMessageTypewriter: (props: unknown): UseMessageTypewriterReturn => {
     typewriterMock.useMessageTypewriter(props)
     return {
       getSegmentState,
@@ -34,7 +35,7 @@ vi.mock('../renderers/AssistantTextSegmentContent', () => ({
     visibleText?: string
     isTyping: boolean
     animateOnMount?: boolean
-  }) => (
+  }): ReactElement => (
     <div
       data-testid={`text-${segment.segmentId}`}
       data-visible={visibleText ?? segment.content}
@@ -87,7 +88,7 @@ describe('AssistantTextSegmentList', () => {
     getSegmentState.mockImplementation((segmentId: string) => ({
       shouldRender: segmentId === segment.segmentId,
       visibleLength: 1,
-      visibleTokens: ['hello'],
+      visibleText: 'hello',
       isTyping: true
     }))
 
@@ -122,7 +123,7 @@ describe('AssistantTextSegmentList', () => {
     getSegmentState.mockReturnValue({
       shouldRender: true,
       visibleLength: 0,
-      visibleTokens: [],
+      visibleText: undefined,
       isTyping: false
     })
 

@@ -1,6 +1,6 @@
 # Typewriter verification
 
-Last verified against source: 2026-09-29.
+Last verified against source: 2026-12-01.
 
 Production uses the local segment playback and Markdown components. FlowToken
 is retained as a [research reference](../../reference/flowtoken.md).
@@ -10,13 +10,23 @@ are token granularity, `minSpeed: 15`, `maxSpeed: 30`, and batching at 32ms whil
 streaming or 16ms otherwise. Streaming typing callbacks use a 50ms debounce.
 [StreamingMarkdownSwitch](../../../src/renderer/src/features/chat/message/typewriter/StreamingMarkdownSwitch.tsx)
 uses the lightweight renderer when typing with a defined `visibleText`; completed
-text or undefined `visibleText` uses full Markdown.
+text or undefined `visibleText` uses full Markdown. Code-bearing segments use
+the complete Markdown plugins throughout playback. The renderer reuses finished
+paragraphs and closed top-level code fences; reference definitions, HTML,
+display math and loose lists retain the context needed by their parser.
+
+The body typewriter records UTF-16 end offsets for newly received display
+tokens. Each cadence tick reveals at least one token and advances by one sixth
+of the remaining backlog (rounded up). It stops requesting frames once caught
+up. The next append, correction, segment or terminal event wakes playback.
+Historical and completed bodies display their full content immediately.
 
 ## Automated checks after implementation changes
 
 ```bash
 pnpm exec vitest run \
   src/renderer/src/features/chat/message/typewriter/__tests__/useSegmentTypewriter.test.tsx \
+  src/renderer/src/features/chat/message/assistant-message/__tests__/TextSegment.streaming.test.tsx \
   src/renderer/src/features/chat/message/typewriter/__tests__/FluidTypewriterText.test.ts \
   src/renderer/src/features/chat/message/typewriter/__tests__/useReasoningTypewriter.test.tsx \
   src/renderer/src/features/chat/message/typewriter/__tests__/assistantStreamingPerf.test.tsx

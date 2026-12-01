@@ -1,4 +1,4 @@
-import { subscribeRunEvents } from '@renderer/infrastructure/ipc'
+import { invokeRunPreviewReplay, subscribeRunEvents } from '@renderer/infrastructure/ipc'
 import { useChatStore } from '@renderer/features/chat/state/chatStore'
 import { createRendererLogger } from '@renderer/shared/logging/rendererLogger'
 import { scheduleAssistantStreamingPerfRecentSessionFlush } from '@renderer/features/chat/message/typewriter/assistantStreamingPerf'
@@ -10,6 +10,7 @@ import { HIDDEN_MESSAGE_SOURCES } from '@shared/messages/messageSources'
 import { RUN_LIFECYCLE_EVENTS } from '@shared/run/lifecycle-events'
 import { RUN_MAINTENANCE_EVENTS } from '@shared/run/maintenance-events'
 import { RUN_TOOL_EVENTS } from '@shared/run/tool-events'
+import { expandPreviewAppend } from '@shared/run/messagePatch'
 import type { RunEvent } from '@shared/run/events'
 import type { MutableRefObject } from 'react'
 import { toast } from 'sonner'
@@ -39,6 +40,7 @@ export type BindChatRunEventsInput = {
   resetRunLifecycle: (outcome?: ChatRunLifecycleOutcome, chatUuid?: string | null) => void
   cleanupActiveRun: (chatUuid?: string | null) => void
   previewPatchBatcher?: PreviewPatchBatcher
+  recoveringPreview?: boolean
 }
 
 const getLatestChatStore = (): ChatStoreState => useChatStore.getState()
@@ -338,6 +340,7 @@ export async function handleChatRunEvent(
       }
       return
     case CHAT_RENDER_EVENTS.PREVIEW_UPDATED:
+      input.recoveringPreview = false
       flushPreviewPatchBatch(input)
       ensureStreamingPhaseOnPreview(chatUuid, chatStore)
       if (chatUuid) {
@@ -346,6 +349,26 @@ export async function handleChatRunEvent(
         chatStore.replacePreviewMessage(event.payload.message)
       }
       return
+    case CHAT_RENDER_EVENTS.PREVIEW_SEGMENT_APPENDED: {
+      const state = getLatestChatStore()
+      const preview = !chatUuid || state.currentChatUuid === chatUuid
+        ? state.preview
+        : state.transcriptBuffersByChatUuid[chatUuid]?.preview
+      const patch = expandPreviewAppend(preview?.message, event.payload)
+      if (patch) {
+        if (chatUuid) chatStore.applyPreviewSegmentPatchForChat(chatUuid, patch)
+        else chatStore.applyPreviewSegmentPatch(patch)
+      } else if (!input.recoveringPreview) {
+        input.recoveringPreview = true
+        try {
+          await invokeRunPreviewReplay(submissionId)
+        } catch (error) {
+          input.recoveringPreview = false
+          throw error
+        }
+      }
+      return
+    }
     case CHAT_RENDER_EVENTS.PREVIEW_SEGMENT_UPDATED:
       ensureStreamingPhaseOnPreview(chatUuid, chatStore)
       if (input.previewPatchBatcher) {
@@ -590,12 +613,13 @@ function ensureRunIngress(): void {
     target.pending = pending
     void pending.then(() => { if (target.pending === pending) target.pending = undefined })
   })
+  void invokeRunPreviewReplay().catch(error => logger.warn('chat_run.preview_replay_failed', normalizeUnknownError(error)))
 }
 
 function registerRunBinding(input: BindChatRunEventsInput): () => void {
   runBindings.get(input.submissionId)?.dispose()
   const previewPatchBatcher = new PreviewPatchBatcher({
-    applyPatches: patches => {
+    applyPatches: (patches): void => {
       const chatUuid = input.runChatUuidRef.current
       if (chatUuid) useChatStore.getState().applyPreviewSegmentPatchesForChat(chatUuid, patches)
       else useChatStore.getState().applyPreviewSegmentPatches(patches)
@@ -624,7 +648,13 @@ export function retainChatRunIngress(): () => void {
   return () => {
     ingressUsers -= 1
     if (ingressUsers === 0) {
-      for (const binding of [...runBindings.values()]) binding.dispose()
+      for (const binding of [...runBindings.values()]) {
+        binding.dispose()
+        // A run may finish while the renderer is detached. Reattach installs only live previews.
+        const chatUuid = binding.input.runChatUuidRef.current
+        if (chatUuid) getLatestChatStore().resetPreviewForChat(chatUuid)
+        else getLatestChatStore().resetPreview()
+      }
       unsubscribeIngress?.()
       unsubscribeIngress = undefined
     }

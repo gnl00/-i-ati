@@ -36,7 +36,9 @@ provider response → ModelResponseStream → ModelResponseParser → AgentStepD
 工具文件与 UI persistence。没有新增 assistant body steps、transcript 表或兼容入口。
 RunFinalizer 的 post-run title / compression 保持异步维护；持久化摘要预热共享 compactContext，
 前台 manager 每次发送仍独立执行预算检查。前台摘要是 run-local，不写数据库、不覆盖后台摘要。
-后台已有同 chat 锁负责持久化摘要并发。
+后台压缩在计划阶段确定未覆盖消息、选区和 token 数；执行时复用该结果。若其他任务已发布新摘要，持锁后按最新覆盖重算。
+收尾按已持久化的 assistant ID 原位更新维护任务的输入，保留尾部工具结果的顺序。
+模型历史加载只读摘要成员以外的前缀缺口，用共享投递副本规则验证这些行；缺少普通消息、外来 ID 或拆散的工具调用都会触发完整历史回退。
 
 ## Verification entry points
 

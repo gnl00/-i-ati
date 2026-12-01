@@ -1,6 +1,7 @@
 import type { RunToolSelection } from '@shared/run/toolSelection'
 import {
   RUN_CANCEL,
+  RUN_PREVIEW_REPLAY,
   RUN_COMPRESSION_EXECUTE,
   RUN_PERMISSION_APPROVAL_MODE_UPDATE,
   RUN_START,
@@ -45,6 +46,8 @@ export const invokeRunStart = (data: {
 
 export const invokeRunCancel = (data: RunCancelRequest): Promise<RunCancelResult> =>
   invokeIpc(RUN_CANCEL, data)
+export const invokeRunPreviewReplay = (submissionId?: string): Promise<void> =>
+  invokeIpc(RUN_PREVIEW_REPLAY, submissionId)
 export const invokeRunSteer = (data: RunSteerRequest): Promise<RunSteerResult> =>
   invokeIpc(RUN_STEER, data)
 export const invokeRunToolConfirm = (data: ToolConfirmationSubmitRequest): Promise<ToolConfirmationSubmitResult> =>

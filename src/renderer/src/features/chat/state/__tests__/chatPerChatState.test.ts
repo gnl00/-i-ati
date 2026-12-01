@@ -206,6 +206,22 @@ describe('chat per-chat state buffers', () => {
     expect(useChatStore.getState().messages.map(message => message.id)).toEqual([1, 2])
   })
 
+  it('preserves order and identity while merging drafts, duplicate ids and an updated buffer', () => {
+    const persisted = { ...createMessage(1, 'chat-2', 'one'), revision: 3 }
+    const draft = { body: { role: 'user', content: 'draft' } } as MessageEntity
+    const appended = { ...createMessage(2, 'chat-2', 'old'), revision: 1 }
+    const updated = { ...appended, revision: 2, body: { ...appended.body, content: 'two' } }
+    useChatStore.setState({ transcriptBuffersByChatUuid: {
+      'chat-2': { messages: [{ ...persisted }, draft, appended, updated], preview: { message: null } }
+    } })
+    useChatStore.getState().restoreTranscriptForChat('chat-2', [persisted])
+    const result = useChatStore.getState().messages
+    expect(result).toHaveLength(3)
+    expect(result[0]).toBe(persisted)
+    expect(result[1]).toBe(draft)
+    expect(result[2]).toEqual(updated)
+  })
+
   it('keeps run status scoped by chatUuid', () => {
     useChatStore.getState().setRunPhaseForChat('chat-1', 'streaming')
     useChatStore.getState().setPostRunJobStateForChat('chat-1', 'compression', 'pending')

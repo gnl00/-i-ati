@@ -101,7 +101,7 @@ export class AgentRenderSegmentMapper {
     typewriterCompleted?: boolean
   }): MessageSegmentPatch | null {
     const textBlock = input.state.blocks.findLast(
-      (block): block is AgentRenderTextBlock => block.kind === 'text' && block.content.trim().length > 0
+      (block): block is AgentRenderTextBlock => block.kind === 'text' && block.content.length > 0
     )
     if (!textBlock) {
       return null
@@ -120,7 +120,7 @@ export class AgentRenderSegmentMapper {
     typewriterCompleted?: boolean
   }): MessageSegmentPatch | null {
     const reasoningBlock = input.state.blocks.findLast(
-      (block): block is AgentRenderReasoningBlock => block.kind === 'reasoning' && block.content.trim().length > 0
+      (block): block is AgentRenderReasoningBlock => block.kind === 'reasoning' && block.content.length > 0
     )
     if (!reasoningBlock) {
       return null
@@ -139,13 +139,13 @@ export class AgentRenderSegmentMapper {
     layer: AgentRenderLayer
   }): MessageSegment | null {
     if (input.block.kind === 'reasoning') {
-      return input.block.content.trim()
+      return (input.layer === 'preview' ? input.block.content.length > 0 : input.block.content.trim().length > 0)
         ? buildReasoningSegment(input.block, input.layer)
         : null
     }
 
     if (input.block.kind === 'text') {
-      return input.includeText && input.block.content.trim()
+      return input.includeText && (input.layer === 'preview' ? input.block.content.length > 0 : input.block.content.trim().length > 0)
         ? buildTextSegment(input.block, input.layer)
         : null
     }

@@ -200,17 +200,13 @@ export class DefaultToolExecutorDispatcher implements ToolExecutorDispatcher {
       }
       const call = batch.calls[callIndex]
       if (isConcurrentFetch(call)) {
-        const group = [call]
-        while (group.length < 3) {
-          const next = batch.calls[callIndex + group.length]
-          if (!next || !isConcurrentFetch(next)) break
-          group.push(next)
-        }
-        const outcomes = await this.executeCalls(group)
-        results.push(...outcomes.map(outcome => outcome.result))
+        let end = callIndex + 1
+        while (end < batch.calls.length && isConcurrentFetch(batch.calls[end])) end++
+        const outcomes = await this.executeFetches(batch.calls.slice(callIndex, end))
+        for (const outcome of outcomes) results.push(outcome.result)
         const terminal = outcomes.find(outcome => outcome.terminalOutcome)
         if (terminal?.terminalOutcome) return terminal.terminalOutcome(batch, results)
-        callIndex += group.length - 1
+        callIndex = end - 1
         continue
       }
       if (call.confirmationPolicy.mode === 'required') {
@@ -298,52 +294,74 @@ export class DefaultToolExecutorDispatcher implements ToolExecutorDispatcher {
     }
   }
 
-  private async executeCall(call: ToolBatch['calls'][number]): Promise<CallExecutionOutcome> {
-    return (await this.executeCalls([call]))[0]
+  private async executeFetches(calls: ToolBatch['calls']): Promise<CallExecutionOutcome[]> {
+    const outcomes: CallExecutionOutcome[] = []
+    let next = 0
+    let stopped = false
+    const worker = async (): Promise<void> => {
+      try {
+        while (!stopped && !this.options.signal?.aborted && next < calls.length) {
+          const index = next++
+          const outcome = await this.executeCall(calls[index], () => { stopped = true })
+          outcomes[index] = outcome
+        }
+      } catch (error) {
+        stopped = true
+        throw error
+      }
+    }
+
+    const workers = await Promise.allSettled(Array.from({ length: Math.min(3, calls.length) }, worker))
+    for (const worker of workers) {
+      if (worker.status === 'rejected') throw worker.reason
+    }
+    return outcomes
   }
 
-  private async executeCalls(calls: ToolBatch['calls']): Promise<CallExecutionOutcome[]> {
-    const outcomes = new Map<string, Promise<CallExecutionOutcome>>()
-    const states = new Map(calls.map(call => {
-      let progressEventChain = Promise.resolve()
-      let executionStartedAt: number | undefined
-      const onProgress = this.createProgressHandler(call, emit => {
-        progressEventChain = progressEventChain.then(emit)
-      }, startedAt => { executionStartedAt = startedAt })
-      const settle = (executionResult: ToolExecutionResult): Promise<CallExecutionOutcome> => {
-        const existing = outcomes.get(call.toolCallId)
-        if (existing) return existing
-        const completedAt = this.options.runtimeClock.now()
-        const outcome = (async (): Promise<CallExecutionOutcome> => {
-          await progressEventChain
-          return this.publishResult(call, executionResult, completedAt, executionStartedAt)
-        })()
-        outcomes.set(call.toolCallId, outcome)
-        // Event sinks may reject before the executor settles; await below retains that error.
-        void outcome.catch(() => {})
-        return outcome
+  private async executeCall(
+    call: ToolBatch['calls'][number],
+    stopFetches?: () => void
+  ): Promise<CallExecutionOutcome> {
+    let progressEvents = Promise.resolve()
+    let executionStartedAt: number | undefined
+    let terminal: Promise<CallExecutionOutcome> | undefined
+    const onProgress = this.createProgressHandler(call, emit => {
+      progressEvents = progressEvents.then(emit)
+      void progressEvents.catch(() => stopFetches?.())
+    }, startedAt => { executionStartedAt = startedAt })
+    const settle = (result: ToolExecutionResult): Promise<CallExecutionOutcome> => {
+      if (!terminal) {
+        if (result.status === 'aborted' && this.options.abortedResultDisposition !== 'non_terminal') {
+          stopFetches?.()
+        }
+        const now = this.options.runtimeClock.now()
+        terminal = progressEvents.then(() => this.publishResult(call, result, now, executionStartedAt))
+        void terminal.catch(() => stopFetches?.())
       }
-      return [call.toolCallId, { onProgress, settle }] as const
-    }))
-    const progressContext: ToolExecutionProgressContext = {
+      return terminal
+    }
+    const context: ToolExecutionProgressContext = {
       onProgress: progress => {
-        const state = states.get(progress.id)
-        if (!state) return
-        state.onProgress(progress)
-        if (calls.length > 1 && (progress.phase === 'completed' || progress.phase === 'failed') && progress.result?.id === progress.id) {
-          void state.settle(progress.result)
+        onProgress(progress)
+        if (stopFetches && (progress.phase === 'completed' || progress.phase === 'failed')
+          && progress.id === call.toolCallId && progress.result?.id === call.toolCallId) {
+          void settle(progress.result)
         }
       }
     }
-    const executionResults = this.options.executeToolCalls
-      ? await this.options.executeToolCalls(calls.map(toToolCallProps), progressContext)
-      : await new ToolExecutor({ signal: this.options.signal, maxConcurrency: 3,
-          onProgress: progressContext.onProgress }).execute(calls.map(toToolCallProps))
-    return Promise.all(calls.map(call => {
-      const result = executionResults.find(result => result.id === call.toolCallId)
+    const props = [toToolCallProps(call)]
+    try {
+      const results = this.options.executeToolCalls
+        ? await this.options.executeToolCalls(props, context)
+        : await new ToolExecutor({ signal: this.options.signal, onProgress: context.onProgress }).execute(props)
+      const result = results.find(result => result.id === call.toolCallId)
       if (!result) throw new Error(`Missing execution result for tool call ${call.toolCallId}`)
-      return states.get(call.toolCallId)!.settle(result)
-    }))
+      return await settle(result)
+    } catch (error) {
+      stopFetches?.()
+      await Promise.allSettled([progressEvents, terminal])
+      throw error
+    }
   }
 
   private async publishResult(

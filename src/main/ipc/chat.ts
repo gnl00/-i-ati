@@ -23,6 +23,7 @@ import {
   DB_CHAT_SKILLS_GET,
   RUN_START,
   RUN_CANCEL,
+  RUN_PREVIEW_REPLAY,
   RUN_TOOL_CONFIRM,
   RUN_TOOL_CONFIRMATION_SNAPSHOT,
   RUN_TOOL_USER_QUESTION_SUBMIT,
@@ -35,7 +36,9 @@ import {
 import { normalizePermissionApprovalMode, type PermissionApprovalMode } from '@tools/approval'
 import { validateRunSteerRequest } from './runSteerValidation'
 import type { ToolConfirmationSnapshot, ToolConfirmationSubmitResult } from '@shared/tools/confirmation'
-import type { RunCancelRequest } from '@shared/run/cancellation'
+import type { RunSteerResult } from '@shared/run/steering-events'
+import type { PendingToolQuestion, ToolUserQuestionSubmitResult } from '@shared/tools/userQuestion'
+import type { RunCancelRequest, RunCancelResult } from '@shared/run/cancellation'
 
 const runService = new RunService()
 const logger = createLogger('DatabaseIPC')
@@ -127,7 +130,7 @@ export function registerChatHandlers(): void {
   const handleRunCancel = async (
     _event: Electron.IpcMainInvokeEvent,
     data: unknown
-  ) => {
+  ): Promise<RunCancelResult> => {
     if (!validateRunCancelRequest(data)) {
       return { cancelled: false, reason: 'invalid_request' as const }
     }
@@ -151,12 +154,12 @@ export function registerChatHandlers(): void {
   const handleRunToolUserQuestionSubmit = async (
     _event: Electron.IpcMainInvokeEvent,
     data: unknown
-  ) => runService.submitToolUserQuestion(data)
+  ): Promise<ToolUserQuestionSubmitResult> => runService.submitToolUserQuestion(data)
 
   const handleRunToolUserQuestionListPending = async (
     _event: Electron.IpcMainInvokeEvent,
     data: { chatUuid?: unknown }
-  ) => {
+  ): Promise<{ questions: PendingToolQuestion[] }> => {
     if (typeof data?.chatUuid !== 'string' || data.chatUuid.trim().length === 0) {
       return { questions: [] }
     }
@@ -166,7 +169,7 @@ export function registerChatHandlers(): void {
   const handleRunSteer = async (
     _event: Electron.IpcMainInvokeEvent,
     data: unknown
-  ) => {
+  ): Promise<RunSteerResult> => {
     const validated = validateRunSteerRequest(data)
     if (!validated.valid) {
       return { accepted: false, reason: validated.reason }
@@ -177,7 +180,7 @@ export function registerChatHandlers(): void {
   const handleRunPermissionApprovalModeUpdate = async (
     _event: Electron.IpcMainInvokeEvent,
     data: { chatUuid: string; permissionApprovalMode: PermissionApprovalMode }
-  ) => {
+  ): Promise<{ updated: boolean }> => {
     const updated = runService.updatePermissionApprovalModeForChat(
       data.chatUuid,
       normalizePermissionApprovalMode(data.permissionApprovalMode)
@@ -190,7 +193,7 @@ export function registerChatHandlers(): void {
     return chatDb.saveChat(data)
   })
 
-  ipcMain.handle(DB_CHAT_GET_ALL, async (_event) => {
+  ipcMain.handle(DB_CHAT_GET_ALL, async () => {
     logger.info('chat.get_all')
     return chatDb.getAllChats().map(chat => attachHostBindingSummaries(chat) ?? chat)
   })
@@ -244,6 +247,11 @@ export function registerChatHandlers(): void {
   ipcMain.handle(RUN_START, handleRunStart)
 
   ipcMain.handle(RUN_CANCEL, handleRunCancel)
+  ipcMain.handle(RUN_PREVIEW_REPLAY, (_event, submissionId?: string) => {
+    if (submissionId === undefined || isNonEmptyString(submissionId)) {
+      runService.replayDesktopPreviews(submissionId)
+    }
+  })
 
   ipcMain.handle(RUN_TOOL_CONFIRM, handleRunToolConfirm)
   ipcMain.handle(RUN_TOOL_CONFIRMATION_SNAPSHOT, handleToolConfirmationSnapshot)

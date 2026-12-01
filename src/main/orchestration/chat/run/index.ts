@@ -86,6 +86,10 @@ export class RunService {
     return this.runtime.toolConfirmationManager.subscribe(listener)
   }
 
+  replayDesktopPreviews(submissionId?: string): void {
+    this.runtime.eventEmitterFactory.desktopPreviews.replay(submissionId)
+  }
+
   getToolConfirmationSnapshot(chatUuid: string): ToolConfirmationSnapshot {
     return this.runtime.toolConfirmationManager.snapshot(chatUuid)
   }

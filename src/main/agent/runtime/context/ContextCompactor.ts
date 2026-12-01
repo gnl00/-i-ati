@@ -1,4 +1,4 @@
-import { unifiedChatRequest, prepareUnifiedRequestBody } from '@main/request'
+import { sendPreparedUnifiedRequest, prepareUnifiedRequestBody } from '@main/request'
 import { buildCompressionPrompt } from '@shared/prompts'
 import { resolveRequestOverrides } from '@main/request/overrides'
 import type { AgentRequestSpec } from '../request/AgentRequestSpec'
@@ -41,21 +41,21 @@ export const compactContext = async (input: ContextCompressionInput): Promise<st
     },
     requestOverrides: resolveRequestOverrides(spec.requestOverrides, 'compression')
   }
-  const body = (await prepareUnifiedRequestBody(request)).body
+  const prepared = await prepareUnifiedRequestBody(request)
   input.signal?.throwIfAborted()
-  const tokens = tokenizer.countValue(body)
-  const budget = resolveContextBudget(spec.contextWindowTokens, body, tokenizer.estimated)
+  const tokens = tokenizer.count(prepared.serializedBody)
+  const budget = resolveContextBudget(spec.contextWindowTokens, prepared.body, tokenizer.estimated)
   if (tokens > budget.input) {
     throw new Error('Compression input exceeds the compaction model token budget')
   }
-  const response: IUnifiedResponse = await unifiedChatRequest(
-    request,
+  const response = await sendPreparedUnifiedRequest(
+    prepared,
     input.signal ?? null,
     () => {},
     () => {}
   )
   input.signal?.throwIfAborted()
-  const summary = response.content?.trim()
+  const summary = response && 'content' in response ? response.content?.trim() : undefined
   if (!summary) throw new Error('Context compression returned an empty summary')
   return summary
 }

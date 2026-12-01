@@ -1,10 +1,17 @@
 import { RunEventEmitterFactory } from '@main/orchestration/chat/run/infrastructure'
 import { RUN_MAINTENANCE_EVENTS, type PostRunPlan } from '@shared/run/maintenance-events'
 import { AppConfigStore } from '@main/hosts/chat/config/AppConfigStore'
+import type { MeasuredCompressionStrategy } from '../maintenance/MessageCompressionService'
 import { CompressionJobService } from './CompressionJobService'
 import { TitleJobService } from './TitleJobService'
 import type { PostRunJobInput } from './types'
 import { createPostRunEmitter } from './utils'
+
+interface PreparedPostRun {
+  status: PostRunPlan
+  config: IAppConfig | null
+  compression?: MeasuredCompressionStrategy
+}
 
 export class PostRunJobService {
   private readonly pending = new Set<Promise<void>>()
@@ -15,30 +22,25 @@ export class PostRunJobService {
     private readonly compressionJobService = new CompressionJobService(emitterFactory)
   ) {}
 
-  getPlan(args: PostRunJobInput): PostRunPlan {
+  getPlan(args: PostRunJobInput): PreparedPostRun {
     const config = this.appConfigStore.getConfig()
-    if (!config) {
-      return {
-        title: 'skipped',
-        compression: 'skipped'
+    const compression = config ? this.compressionJobService.plan(args, config) : undefined
+    return {
+      config,
+      compression,
+      status: {
+        title: config && this.titleJobService.shouldRun(args, config) ? 'pending' : 'skipped',
+        compression: compression ? 'pending' : 'skipped'
       }
     }
-
-    const titlePlanned = this.titleJobService.shouldRun(args, config)
-    const compressionPlanned = this.compressionJobService.shouldRun(args, config)
-
-    return {
-      title: titlePlanned ? 'pending' : 'skipped',
-      compression: compressionPlanned ? 'pending' : 'skipped'
-    }
   }
 
-  emitPlan(args: PostRunJobInput, plan: PostRunPlan): void {
+  emitPlan(args: PostRunJobInput, plan: PreparedPostRun): void {
     const emitter = createPostRunEmitter(this.emitterFactory, args)
-    emitter.emit(RUN_MAINTENANCE_EVENTS.POSTRUN_PLAN, plan)
+    emitter.emit(RUN_MAINTENANCE_EVENTS.POSTRUN_PLAN, plan.status)
   }
 
-  async run(args: PostRunJobInput, plan: PostRunPlan = this.getPlan(args)): Promise<void> {
+  async run(args: PostRunJobInput, plan = this.getPlan(args)): Promise<void> {
     const task = this.runJobs(args, plan)
     this.pending.add(task)
     try { await task } finally { this.pending.delete(task) }
@@ -48,12 +50,12 @@ export class PostRunJobService {
     while (this.pending.size > 0) await Promise.allSettled([...this.pending])
   }
 
-  private async runJobs(args: PostRunJobInput, plan: PostRunPlan): Promise<void> {
-    const config = this.appConfigStore.getConfig()
+  private async runJobs(args: PostRunJobInput, plan: PreparedPostRun): Promise<void> {
+    const { config } = plan
     if (!config) return
     await Promise.allSettled([
-      plan.title === 'pending' ? this.titleJobService.run(args, config) : Promise.resolve(),
-      plan.compression === 'pending' ? this.compressionJobService.run(args, config) : Promise.resolve()
+      plan.status.title === 'pending' ? this.titleJobService.run(args, config) : Promise.resolve(),
+      plan.compression ? this.compressionJobService.run(args, config, plan.compression) : Promise.resolve()
     ])
   }
 }

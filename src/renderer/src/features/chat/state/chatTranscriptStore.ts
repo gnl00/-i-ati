@@ -195,7 +195,12 @@ function mergeMessagesByIdentity(
   baseMessages: MessageEntity[],
   incomingMessages: MessageEntity[]
 ): MessageEntity[] {
+  if (incomingMessages.length === 0) return baseMessages
   const nextMessages = [...baseMessages]
+  const indices = new Map<number, number>()
+  baseMessages.forEach(({ id }, index) => {
+    if (id && !indices.has(id)) indices.set(id, index)
+  })
 
   for (const incoming of incomingMessages) {
     if (!incoming.id) {
@@ -203,8 +208,8 @@ function mergeMessagesByIdentity(
       continue
     }
 
-    const index = nextMessages.findIndex(message => message.id === incoming.id)
-    if (index >= 0) {
+    const index = indices.get(incoming.id)
+    if (index !== undefined) {
       const persisted = nextMessages[index]
       // Only a newer canonical event may replace the persisted snapshot.
       if (incoming.revision !== undefined && persisted.revision !== undefined
@@ -212,6 +217,7 @@ function mergeMessagesByIdentity(
         nextMessages[index] = mergeMessageEntityPreservingSegments(persisted, incoming)
       }
     } else {
+      indices.set(incoming.id, nextMessages.length)
       nextMessages.push(incoming)
     }
   }

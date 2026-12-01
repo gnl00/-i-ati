@@ -6,7 +6,7 @@ const { send, prepare } = vi.hoisted(() => ({
   prepare: vi.fn()
 }))
 vi.mock('@main/request', () => ({
-  unifiedChatRequest: send,
+  sendPreparedUnifiedRequest: send,
   prepareUnifiedRequestBody: prepare
 }))
 const requestSpec = {
@@ -18,13 +18,10 @@ const requestSpec = {
 }
 beforeEach(() => {
   send.mockReset().mockResolvedValue({ content: ' summary ' })
-  prepare.mockReset().mockImplementation(async (request) => ({
-    body: {
-      messages: request.messages,
-      system: request.systemPrompt,
-      max_tokens: request.options.maxTokens
-    }
-  }))
+  prepare.mockReset().mockImplementation(async (request) => {
+    const body = { messages: request.messages, system: request.systemPrompt, max_tokens: request.options.maxTokens }
+    return { request, body, serializedBody: JSON.stringify(body) }
+  })
 })
 describe('compactContext', () => {
   it('uses the shared summary prompt, no tools, sanitized overrides and the caller cancellation signal', async () => {
@@ -44,7 +41,8 @@ describe('compactContext', () => {
         }
       })
     ).toBe('summary')
-    const request = send.mock.calls[0][0]
+    const { request } = send.mock.calls[0][0]
+    expect(send.mock.calls[0][0]).toBe(await prepare.mock.results[0].value)
     expect(request.messages[0].content).toContain('stable model evidence')
     expect(request.messages[0].content).toContain('prior facts')
     expect(request.messages[0].content).toContain('Pending Tasks')
@@ -53,9 +51,8 @@ describe('compactContext', () => {
     expect(send.mock.calls[0][1]).toBe(controller.signal)
   })
   it('refuses oversized effective input before dispatch', async () => {
-    prepare.mockResolvedValue({
-      body: { messages: 'large evidence\n'.repeat(10_000), max_tokens: 2_048 }
-    })
+    const body = { messages: 'large evidence\n'.repeat(10_000), max_tokens: 2_048 }
+    prepare.mockResolvedValue({ body, serializedBody: JSON.stringify(body) })
     await expect(compactContext({ text: 'small source', requestSpec })).rejects.toThrow(
       'Compression input exceeds'
     )
@@ -68,7 +65,7 @@ describe('compactContext', () => {
     expect(tokenizer.estimated).toBe(true)
     // Input falls between the 5% and 15% margin budgets.
     const window = Math.ceil((tokens + 1) / 0.9)
-    prepare.mockResolvedValue({ body })
+    prepare.mockResolvedValue({ body, serializedBody: JSON.stringify(body) })
     await expect(compactContext({
       text: 'source',
       requestSpec: { ...requestSpec, contextWindowTokens: window }

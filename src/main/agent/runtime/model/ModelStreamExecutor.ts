@@ -13,22 +13,23 @@
 import { createLogger } from '@main/logging/LogService'
 import {
   getRequestErrorMetadata,
-  unifiedChatRequest,
+  sendPreparedUnifiedRequest,
   prepareUnifiedRequestBody
 } from '@main/request/index'
 import type { ModelResponseStream } from './ModelResponseStream'
 import type { ModelResponseChunk, ModelToolCallChunk } from './ModelResponseChunk'
-import type { RequestErrorMetadata } from '@main/request/index'
+import type { PreparedUnifiedRequest, RequestErrorMetadata } from '@main/request/index'
 
 const logger = createLogger('ModelStreamExecutor')
 
 export interface ModelStreamExecutorInput {
   request: IUnifiedRequest
+  prepared?: PreparedUnifiedRequest
   signal?: AbortSignal
 }
 
 export interface ModelStreamExecutor {
-  measureRequest?(request: IUnifiedRequest): Promise<Record<string, unknown>>
+  prepareRequest?(request: IUnifiedRequest): Promise<PreparedUnifiedRequest>
   execute(input: ModelStreamExecutorInput): Promise<ModelResponseStream>
 }
 
@@ -49,7 +50,7 @@ const isAsyncIterable = <T>(value: unknown): value is AsyncIterable<T> =>
   typeof value === 'object' &&
   Symbol.asyncIterator in (value as Record<PropertyKey, unknown>)
 
-const isObject = (value: unknown): value is Record<string, any> =>
+const isObject = (value: unknown): value is Record<string, unknown> =>
   Boolean(value) && typeof value === 'object'
 
 const inferToolCallArgumentsMode = (raw: unknown): ModelToolCallChunk['argumentsMode'] => {
@@ -61,11 +62,11 @@ const inferToolCallArgumentsMode = (raw: unknown): ModelToolCallChunk['arguments
     return 'snapshot'
   }
 
-  if (raw.type === 'response.output_item.done' && raw.item?.type === 'function_call') {
+  if (raw.type === 'response.output_item.done' && isObject(raw.item) && raw.item.type === 'function_call') {
     return 'snapshot'
   }
 
-  if (Array.isArray(raw.output) && raw.output.some((item) => item?.type === 'function_call')) {
+  if (Array.isArray(raw.output) && raw.output.some((item: unknown) => isObject(item) && item.type === 'function_call')) {
     return 'snapshot'
   }
 
@@ -104,8 +105,8 @@ const toFinalChunk = (response?: Pick<IUnifiedResponse, 'id' | 'model'>): ModelR
 export class DefaultModelStreamExecutor implements ModelStreamExecutor {
   constructor(private readonly options: DefaultModelStreamExecutorOptions = {}) {}
 
-  async measureRequest(request: IUnifiedRequest): Promise<Record<string, unknown>> {
-    return (await prepareUnifiedRequestBody(request)).body
+  prepareRequest(request: IUnifiedRequest): Promise<PreparedUnifiedRequest> {
+    return prepareUnifiedRequestBody(request)
   }
 
   async execute(input: ModelStreamExecutorInput): Promise<ModelResponseStream> {
@@ -113,16 +114,18 @@ export class DefaultModelStreamExecutor implements ModelStreamExecutor {
     const retryDelayMs = this.options.retryDelayMs ?? 300
     const sleep =
       this.options.sleep ??
-      (async (ms: number) => {
+      (async (ms: number): Promise<void> => {
         await new Promise((resolve) => setTimeout(resolve, ms))
       })
 
+    input.signal?.throwIfAborted()
+    const prepared = input.prepared ?? await this.prepareRequest(input.request)
     let lastError: unknown
 
     for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
       try {
-        const response = await unifiedChatRequest(
-          input.request,
+        const response = await sendPreparedUnifiedRequest(
+          prepared,
           input.signal ?? null,
           () => {},
           () => {}
@@ -222,11 +225,11 @@ export class DefaultModelStreamExecutor implements ModelStreamExecutor {
 
     let cleanup: (() => void) | undefined
     const abortPromise = new Promise<never>((_, reject) => {
-      const onAbort = () => {
+      const onAbort = (): void => {
         cleanup?.()
         reject(createAbortError())
       }
-      cleanup = () => signal.removeEventListener('abort', onAbort)
+      cleanup = (): void => signal.removeEventListener('abort', onAbort)
       signal.addEventListener('abort', onAbort, { once: true })
       if (signal.aborted) {
         onAbort()

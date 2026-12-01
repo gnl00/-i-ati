@@ -18,7 +18,8 @@ import { RUN_TOOL_EVENTS } from '@shared/run/tool-events'
  * 复用 ChatRenderResponder.test.ts 已有的 mock 风格与 fixture。
  */
 
-const emittedEvents: Array<{ channel: string; payload: any }> = []
+type CapturedEvent = { channel: string; payload: unknown }
+const emittedEvents: CapturedEvent[] = []
 
 vi.mock('@main/db/chat', () => ({
   chatDb: { saveTelegramReceipt: vi.fn() }
@@ -62,13 +63,15 @@ vi.mock('../../persistence/ChatStepStore', () => ({
 
 import { ChatRenderResponder } from '../ChatRenderResponder'
 
-const createResponder = () => {
-  const runEvents: Array<{ channel: string; payload: any }> = []
+const createResponder = (): { responder: ChatRenderResponder; runEvents: CapturedEvent[] } => {
+  const runEvents: CapturedEvent[] = []
   const emitter = {
-    emit: vi.fn((channel: string, payload: any) => {
+    submissionId: 'run-1',
+    setChatMeta: vi.fn(),
+    emit: vi.fn((channel: string, payload: unknown) => {
       runEvents.push({ channel, payload })
     })
-  } as any
+  }
 
   const placeholder: MessageEntity = {
     id: 101,
@@ -245,7 +248,7 @@ describe('render pipeline golden baseline', () => {
     await dispatch(responder, mapper, {
       type: 'loop.completed',
       timestamp: 180,
-      result: { finalStep: { finishReason: 'stop' } } as any
+      result: { finalStep: { finishReason: 'stop' } }
     } as AgentEvent)
 
     // --- 断言 1: IPC 出口 emit 的 channel 序列（增量语义 + 收尾顺序） ---
@@ -297,14 +300,14 @@ describe('render pipeline golden baseline', () => {
     const toolDetected = runEvents.find(
       entry => entry.channel === RUN_TOOL_EVENTS.TOOL_CALL_DETECTED
     )
-    expect(toolDetected?.payload.toolCall).toEqual(
-      expect.objectContaining({
+    expect(toolDetected?.payload).toMatchObject({
+      toolCall: {
         id: 'tool-1',
         name: 'read',
         args: '{"path":"README.md"}',
         status: 'pending'
-      })
-    )
+      }
+    })
 
     // --- 断言 5: 最终 committed message 的稳定形态（收尾正确） ---
     const finalBody = responder.getFinalAssistantMessage().body
@@ -337,12 +340,7 @@ describe('render pipeline golden baseline', () => {
     expect(finalBody.toolCalls?.[0]?.function.arguments).toBe('{"path":"README.md"}')
   })
 
-  // --- 盲区补强：只新增断言，不改上面的黄金基线 ---
-
-  it('emits a redundant text segment patch on a usage-only delta over an open text block', async () => {
-    // review 指出的现状行为：usage_delta 到达时若有 open text block，
-    // computePreviewEffect 仍判为 text_append -> 发一次内容无变化的 segment patch。
-    // 这里锁「现状」（不趁机改它）。
+  it('updates usage and ignores metadata without publishing another preview', async () => {
     emittedEvents.length = 0
     const { responder } = createResponder()
     const mapper = new HostRenderEventMapper()
@@ -364,7 +362,6 @@ describe('render pipeline golden baseline', () => {
       snapshot: { content: 'Hello', reasoning: '', toolCalls: [] }
     } as AgentEvent)
 
-    // usage-only delta：blocks 不变 -> 现状为 text_append -> segment patch
     await dispatch(responder, mapper, {
       type: 'step.delta',
       stepId: 'step-1',
@@ -383,13 +380,15 @@ describe('render pipeline golden baseline', () => {
       }
     } as AgentEvent)
 
-    const channelSequence = emittedEvents.map(entry => entry.channel)
-    expect(channelSequence).toEqual([
-      'preview.updated', // content 'Hello': 首个 text block -> full preview
-      'preview.segment' // usage-only delta: open text block -> 冗余 text segment patch（锁现状）
-    ])
-
-    // usage 被 responder fold 住（供 getLastUsage）
+    await dispatch(responder, mapper, {
+      type: 'step.delta',
+      stepId: 'step-1',
+      stepIndex: 0,
+      timestamp: 103,
+      delta: { type: 'response_metadata', timestamp: 103, responseId: 'resp-1', model: 'model-1' },
+      snapshot: { content: 'Hello', toolCalls: [] }
+    })
+    expect(emittedEvents.map(entry => entry.channel)).toEqual(['preview.updated'])
     expect(responder.getLastUsage()).toEqual({
       promptTokens: 10,
       completionTokens: 5,
@@ -431,9 +430,7 @@ describe('render pipeline golden baseline', () => {
 
     // openToolBlock 已经建出 tool block（preview 里含该 tool 段）
     const previewMessage = emittedEvents[0].payload as MessageEntity
-    const toolSegment = previewMessage.body.segments.find(
-      (segment: any) => segment.type === 'toolCall'
-    ) as any
+    const toolSegment = previewMessage.body.segments?.find(segment => segment.type === 'toolCall')
     expect(toolSegment?.toolCallId).toBe('tool-1')
 
     // tool_call_started 不产出 tool.call.detected run event（那是 tool_call_ready 的职责）

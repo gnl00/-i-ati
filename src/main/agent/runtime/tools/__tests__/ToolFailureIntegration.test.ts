@@ -219,7 +219,7 @@ describe('workspace tool failure integration', () => {
       modelPages.push(result.modelContent!)
       reconstructed += raw.content
       appendResult(result, { file_path: 'large.txt', ...range })
-      const request = await manager.prepare()
+      const { request } = await manager.prepare()
       expect(
         request.messages
           .filter((message) => message.role === 'tool')
@@ -250,7 +250,7 @@ describe('workspace tool failure integration', () => {
     const stale = await dispatchTool('edit', editArgs)
     expect(stale.failure?.code).toBe('FILE_STALE_VERSION')
     appendResult(stale, editArgs)
-    const request = await manager.prepare()
+    const { request } = await manager.prepare()
     const toolMessages = request.messages.filter((message) => message.role === 'tool')
     expect(toolMessages.at(-1)?.content).toContain('FILE_STALE_VERSION')
     expect(toolMessages.slice(0, -1).map((message) => message.content)).toEqual(modelPages)

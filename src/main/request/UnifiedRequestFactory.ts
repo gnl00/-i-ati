@@ -6,12 +6,14 @@ export type CreateUnifiedTextRequestInput = Omit<CreateUnifiedRequestInput, 'mes
   content: UnifiedRequestMessageContent
 }
 
-export const createUnifiedRequest = (input: CreateUnifiedRequestInput): IUnifiedRequest => ({
+export const createUnifiedRequest = <T extends CreateUnifiedRequestInput>(input: T): T => ({
   ...input,
   messages: input.messages
 })
 
-export const createUnifiedTextRequest = (input: CreateUnifiedTextRequestInput): IUnifiedRequest => {
+export const createUnifiedTextRequest = <T extends CreateUnifiedTextRequestInput>(
+  input: T
+): IUnifiedRequest & Pick<T, 'stream'> => {
   const { content, ...request } = input
 
   return createUnifiedRequest({

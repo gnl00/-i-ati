@@ -58,6 +58,8 @@ interface ProviderPayloadExtensions {
 }
 ```
 
+The registry shares immutable adapter metadata and factories. Each logical request resolves a fresh adapter after checking the current plugin configuration. Providers can keep stream parse state on this instance for the lifetime of the request.
+
 The runtime request order is:
 
 1. built-in adapter builds the protocol request body

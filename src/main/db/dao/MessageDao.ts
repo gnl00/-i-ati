@@ -1,3 +1,4 @@
+import { isTransportDeliveryMessage } from '@shared/messages/messageSources'
 import type Database from 'better-sqlite3'
 
 interface MessageRow {
@@ -87,16 +88,11 @@ class MessageDao {
       const validIds = ids.size === messageIds.length && ids.has(startMessageId) && ids.has(endMessageId)
         && messageIds.every(id => Number.isSafeInteger(id) && id >= startMessageId && id <= endMessageId)
       if (validIds) {
-        // Validate coverage using IDs only; covered message bodies stay in SQLite.
-        const prefix = this.db.prepare(`SELECT COUNT(*) AS count, MIN(id) AS firstId, MAX(id) AS lastId
-          FROM messages WHERE chat_uuid = ? AND id <= ?`).get(chatUuid, endMessageId) as {
-            count: number; firstId: number | null; lastId: number | null
-          }
+        const members = JSON.stringify(messageIds)
         const owned = this.db.prepare(`SELECT COUNT(*) AS count FROM messages
           WHERE chat_uuid = ? AND id IN (SELECT value FROM json_each(?))`)
-          .get(chatUuid, JSON.stringify(messageIds)) as { count: number }
-        if (prefix.count === ids.size && owned.count === ids.size
-          && prefix.firstId === startMessageId && prefix.lastId === endMessageId) {
+          .get(chatUuid, members) as { count: number }
+        if (owned.count === ids.size && this.hasOnlyDeliveryGaps(chatUuid, endMessageId, members)) {
           const rows = this.db.prepare(`SELECT * FROM messages WHERE chat_uuid = ? AND id > ? ORDER BY id ASC`)
             .all(chatUuid, endMessageId) as MessageRow[]
           return { rows, summaryApplied: true }
@@ -104,6 +100,16 @@ class MessageDao {
       }
     }
     return { rows: this.getMessagesByChatUuid(chatUuid), summaryApplied: false }
+  }
+
+  private hasOnlyDeliveryGaps(chatUuid: string, endMessageId: number, members: string): boolean {
+    // Fetch only omitted rows. Covered bodies can be large and stay in SQLite.
+    const gaps = this.db.prepare(`SELECT body FROM messages WHERE chat_uuid = ? AND id <= ?
+      AND id NOT IN (SELECT value FROM json_each(?))`).iterate(chatUuid, endMessageId, members)
+    for (const row of gaps as Iterable<{ body: string }>) {
+      if (!isTransportDeliveryMessage(JSON.parse(row.body) as ChatMessage)) return false
+    }
+    return true
   }
 
   getMessageByIds(ids: number[]): MessageRow[] {

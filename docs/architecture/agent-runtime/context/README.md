@@ -27,7 +27,7 @@ flowchart TD
 ## 最小接口
 
 - `append(records, timestamp)`：记录完整运行事实。成功 assistant 步骤消费上一批工具；新的工具调用开启新的保护组。
-- `prepare(signal)`：计量、选择历史、必要时生成摘要，返回 `MaterializedProtocolRequest`。取消向上传递。
+- `prepare(signal)`：计量、选择历史、必要时生成摘要，返回带有最终统一请求的 `ModelStreamExecutorInput`。默认执行器还携带通过预算检查的 provider 请求体和序列化字节。取消向上传递。
 - `snapshot()`：复制完整 records 数组为 `ContextSnapshot`。它用于终态产物，不是另一份 live store，也不是深冻结对象。
 
 `ContextRecords.ts` 用普通函数创建 typed records；`ContextRequest.ts` 只读投影协议。
@@ -59,7 +59,7 @@ flowchart TD
 CLI 产物中的 `transcript` 字段保留为终态证据文件名称，不代表仍有 transcript 容器链路。
 
 先计量完整候选请求，预算内只需一次计量；超窗才检查必需内容。最终日志复用已得到的计量结果。
-计量每个 provider body 时只序列化一次。tokenizer 缓存最多 128 个、每个不超过
+每个候选 provider body 只构建和序列化一次。预算通过后直接发送对应字节，重试复用同一份请求。后续模型步骤重新检查插件启用状态并准备自己的请求；探测用的候选对象仅在本次选择期间存活。tokenizer 缓存最多 128 个、每个不超过
 8,192 字符的输入，避免保留多个完整大请求。超窗时以完整历史组的前缀做二分探测，
 减少 provider body 构建和计量次数。BPE 边界不保证严格单调，因此不承诺保留数学上
 最长的历史；最终请求仍经过预算检查，必需事实和工具批次完整性保持原有规则。

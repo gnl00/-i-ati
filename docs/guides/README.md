@@ -5,6 +5,7 @@ project commands and record runtime acceptance separately from automated checks.
 
 ## Development
 
+- [at-i 对话流畅度与 Agent 吞吐实施指南](development/chat-throughput-implementation.md)
 - [ati TUI 使用与实现](development/ati-tui.md)
 - [Chat history first-paint optimization](development/chat-history-first-paint-optimization.md)
 - [Chat Sheet performance optimization implementation guide](development/chat-sheet-performance-optimization.md)

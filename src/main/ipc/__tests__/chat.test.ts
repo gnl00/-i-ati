@@ -6,6 +6,7 @@ import {
   RUN_COMPRESSION_EXECUTE,
   RUN_PERMISSION_APPROVAL_MODE_UPDATE,
   RUN_START,
+  RUN_PREVIEW_REPLAY,
   RUN_STEER,
   RUN_TITLE_GENERATE,
   RUN_TOOL_CONFIRM,
@@ -18,6 +19,7 @@ const {
   ipcMainHandleMock,
   runServiceSubmitMock,
   runServiceCancelMock,
+  replayPreviews,
   runServiceConfirmMock,
   runServiceSnapshotMock,
   runServiceSteerMock,
@@ -28,6 +30,7 @@ const {
   ipcMainHandleMock: vi.fn(),
   runServiceSubmitMock: vi.fn(),
   runServiceCancelMock: vi.fn(),
+  replayPreviews: vi.fn(),
   runServiceConfirmMock: vi.fn(),
   runServiceSnapshotMock: vi.fn(),
   runServiceSteerMock: vi.fn(),
@@ -46,6 +49,7 @@ vi.mock('@main/orchestration/chat/run', () => ({
   RunService: class {
     submit = runServiceSubmitMock
     cancel = runServiceCancelMock
+    replayDesktopPreviews = replayPreviews
     submitToolConfirmation = runServiceConfirmMock
     getToolConfirmationSnapshot = runServiceSnapshotMock
     submitToolUserQuestion = runServiceSubmitQuestionMock
@@ -163,6 +167,16 @@ describe('registerChatHandlers', () => {
     })
     expect(runServiceListQuestionsMock).toHaveBeenCalledWith('chat-1')
     await expect(listHandler({}, undefined)).resolves.toEqual({ questions: [] })
+  })
+
+  it('replays active previews on subscribe and targets one run on a prefix mismatch', async () => {
+    const { registerChatHandlers } = await import('../chat')
+    registerChatHandlers()
+    const replay = ipcMainHandleMock.mock.calls.find(([channel]) => channel === RUN_PREVIEW_REPLAY)![1]
+    replay({})
+    replay({}, 'run-1')
+    replay({}, 3)
+    expect(replayPreviews.mock.calls).toEqual([[undefined], ['run-1']])
   })
 
   it('routes chat-keyed cancellation through RunService and returns its result', async () => {

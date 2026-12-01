@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { RequestTokenizer, resolveContextBudget } from '../RequestTokenizer'
-import { ContextManager } from '../ContextManager'
+import { ContextManager, type ContextManagerOptions } from '../ContextManager'
+import type { PreparedUnifiedRequest } from '@main/request'
 import type { ContextRecord, ContextToolResultRecord } from '../../context/ContextRecord'
 import type { AgentRequestSpec } from '../../request/AgentRequestSpec'
 import { MESSAGE_SOURCE } from '@shared/messages/messageSources'
@@ -68,17 +69,30 @@ const history = (size = 3_000): ContextRecord[] => [
   assistant('old', [], 'evidence line\n'.repeat(size)),
   user('current goal')
 ]
-const manager = (records: ContextRecord[], request = spec, options = {}): ContextManager =>
-  new ContextManager(records, request, { id: 'run', timestamp: 1 }, options)
+const manager = (
+  records: ContextRecord[],
+  request = spec,
+  options: ContextManagerOptions & {
+    measureRequest?: (input: IUnifiedRequest) => Promise<Record<string, unknown>>
+  } = {}
+): ContextManager => new ContextManager(records, request, { id: 'run', timestamp: 1 }, {
+  ...options,
+  prepareRequest: options.measureRequest && (async (input): Promise<PreparedUnifiedRequest> => {
+    const body = await options.measureRequest!(input)
+    return { request: input, adapter: {} as PreparedUnifiedRequest['adapter'], body, serializedBody: JSON.stringify(body) }
+  })
+})
 
 describe('ContextManager', () => {
   it('measures an in-budget request once and preserves its full history', async () => {
     const records = [user('old'), assistant('reply', [], 'answer'), user('current')]
     const measureRequest = vi.fn(async (request: IUnifiedRequest) => ({ messages: request.messages }))
     const context = manager(records, spec, { measureRequest })
-    const request = await context.prepare()
+    const { request, prepared } = await context.prepare()
     expect(measureRequest).toHaveBeenCalledTimes(1)
     expect(request.messages).toHaveLength(3)
+    expect(prepared?.request).toBe(request)
+    expect(prepared?.serializedBody).toBe(JSON.stringify({ messages: request.messages }))
     expect(context.snapshot().records).toEqual(records)
   })
 
@@ -89,7 +103,8 @@ describe('ContextManager', () => {
     records.push(user('current goal'))
     const measureRequest = vi.fn(async (request: IUnifiedRequest) => ({ messages: request.messages }))
     const context = manager(records, spec, { measureRequest })
-    const request = await context.prepare()
+    const { request, prepared } = await context.prepare()
+    expect(prepared?.serializedBody).toBe(JSON.stringify({ messages: request.messages }))
     expect(measureRequest.mock.calls.length).toBeLessThanOrEqual(15)
     expect(JSON.stringify(request.messages)).toContain('current goal')
     expect(JSON.stringify(request.messages)).toContain('evidence line')
@@ -115,7 +130,7 @@ describe('ContextManager', () => {
       systemPrompt: 'policy\n'.repeat(6_000),
       tools: [{ description: 'tool definition\n'.repeat(6_000) }]
     }
-    const request = await manager(records, requestSpec).prepare()
+    const { request } = await manager(records, requestSpec).prepare()
     expect(JSON.stringify(request).length).toBeGreaterThan(128_000)
     expect(request.messages.filter((message) => message.role === 'tool')).toHaveLength(11)
     expect(JSON.stringify(request.messages)).toContain('short follow-up')
@@ -130,7 +145,7 @@ describe('ContextManager', () => {
     ]
     const before = JSON.stringify(records)
     const context = manager(records)
-    const request = await context.prepare()
+    const { request } = await context.prepare()
     expect(request.messages.some((message) => message.role === 'tool')).toBe(false)
     expect(
       request.messages.some((message) => message.role === 'assistant' && message.toolCalls?.length)
@@ -153,7 +168,7 @@ describe('ContextManager', () => {
       ],
       5
     )
-    const request = await context.prepare()
+    const { request } = await context.prepare()
     expect(compress).toHaveBeenCalledTimes(1)
     expect(
       request.messages
@@ -181,7 +196,7 @@ describe('ContextManager', () => {
     await context.prepare()
     context.append([assistant('recent', [], 'recent fact\n'.repeat(30))], 4)
     output = 1_350
-    const request = await context.prepare()
+    const { request } = await context.prepare()
     expect(compress).toHaveBeenCalledTimes(2)
     expect(compress.mock.calls[1][0].previousSummary).toBe(previous.trim())
     expect(JSON.stringify(request.messages)).toContain('merged fact')
@@ -198,7 +213,7 @@ describe('ContextManager', () => {
     await context.prepare()
     context.append([assistant('recent', [], 'new evidence\n'.repeat(3_000))], 4)
     output = 1_600
-    const request = await context.prepare()
+    const { request } = await context.prepare()
     expect(JSON.stringify(request.messages)).not.toContain('earlier reliable facts')
     expect(JSON.stringify(request.messages)).toContain('current goal')
     expect(context.snapshot().records).toHaveLength(4)
@@ -211,11 +226,11 @@ describe('ContextManager', () => {
     const context = manager(history(), { ...spec, contextCompression: true }, { compress })
     await context.prepare()
     context.append([assistant('recent', [], 'new evidence\n'.repeat(3_000))], 4)
-    const request = await context.prepare()
+    const { request } = await context.prepare()
     expect(compress).toHaveBeenCalledTimes(2)
     expect(JSON.stringify(request.messages)).toContain('earlier reliable facts')
     expect(JSON.stringify(request.messages)).toContain('Earlier context was omitted')
-    const next = await context.prepare()
+    const { request: next } = await context.prepare()
     expect(JSON.stringify(next.messages)).toContain('earlier reliable facts')
     expect(JSON.stringify(next.messages)).toContain('Earlier context was omitted')
     expect(compress).toHaveBeenCalledTimes(2)
@@ -229,7 +244,7 @@ describe('ContextManager', () => {
         mode === 'failure'
           ? vi.fn().mockRejectedValue(new Error('failed'))
           : vi.fn().mockResolvedValue(mode === 'empty' ? '' : 'oversized summary\n'.repeat(3_000))
-      const request = await manager(
+      const { request } = await manager(
         history(),
         { ...spec, contextCompression: true },
         { compress }
@@ -269,7 +284,7 @@ describe('ContextManager', () => {
     )
     await expect(context.prepare()).rejects.toThrow('Required context exceeds')
     context.append([assistant('consumed', [], 'evidence understood'), user('continue')], 4)
-    const request = await context.prepare()
+    const { request } = await context.prepare()
     expect(JSON.stringify(request.messages)).toContain('goal')
     expect(JSON.stringify(request.messages)).toContain('continue')
     expect(request.messages.filter((message) => message.role === 'tool')).toHaveLength(0)

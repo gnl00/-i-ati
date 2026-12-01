@@ -26,6 +26,7 @@ const runEventMock = vi.hoisted(() => ({
 }))
 
 vi.mock('@renderer/infrastructure/ipc', () => ({
+  invokeRunPreviewReplay: vi.fn(async () => {}),
   subscribeScheduleEvents: vi.fn((handler: (event: ScheduleEvent) => void) => {
     scheduleEventMock.handler = handler
     return scheduleEventMock.unsubscribe

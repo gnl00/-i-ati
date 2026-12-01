@@ -1,6 +1,6 @@
 # ADR-0044: Bounded web-fetch concurrency within Agent batches
 
-**Status:** Accepted<br>
+**Status:** Accepted. [ADR 0059](0059-streaming-and-tool-throughput.md) supersedes the group-settlement rule.<br>
 **Date:** 2026-10-09<br>
 **Related:** [Agent runtime](../architecture/agent-runtime/README.md), [Web tools](../guides/development/web-search-and-fetch.md)
 

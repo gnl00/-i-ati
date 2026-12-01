@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import {
   createInitialModelResponseParserState,
   DefaultModelResponseParser
@@ -293,4 +293,52 @@ describe('DefaultModelResponseParser', () => {
       }
     ])
   })
+})
+
+it('validates one complete object across nested, quoted and escaped argument fragments', () => {
+  const parser = new DefaultModelResponseParser(runtimeClock)
+  const args = JSON.stringify({ text: 'braces }{, quote ", slash \\', nested: [{ values: ['}', '['] }] })
+  const chunks = [...args]
+  let state = createInitialModelResponseParserState()
+  let toolCalls: IToolCall[] = []
+  const parse = vi.spyOn(JSON, 'parse')
+  try {
+    const ready: number[] = []
+    for (const [index, fragment] of chunks.entries()) {
+      const result = parser.parse({ state, toolCalls, chunk: {
+        kind: 'delta', toolCalls: [{ argumentsMode: 'delta', toolCall: {
+          id: 'call', type: 'function', function: { name: 'read', arguments: fragment }
+        } }]
+      } })
+      state = result.state
+      toolCalls = result.toolCallsSnapshot
+      if (result.deltas.some(delta => delta.type === 'tool_call_ready')) ready.push(index)
+    }
+    expect(parse).toHaveBeenCalledTimes(1)
+    expect(ready).toEqual([chunks.length - 1])
+    expect(toolCalls[0].function.arguments).toBe(args)
+  } finally {
+    parse.mockRestore()
+  }
+})
+
+it('restarts JSON scanning for a corrected snapshot and emits ready only once', () => {
+  const parser = new DefaultModelResponseParser(runtimeClock)
+  let state = createInitialModelResponseParserState()
+  let toolCalls: IToolCall[] = []
+  const feed = (mode: 'delta' | 'snapshot', fragment: string, finishReason?: 'tool_calls'): boolean => {
+    const parsed = parser.parse({ state, toolCalls, chunk: {
+      kind: 'delta', finishReason, toolCalls: [{ argumentsMode: mode, toolCall: {
+        id: 'call', type: 'function', function: { name: 'read', arguments: fragment }
+      } }]
+    } })
+    state = parsed.state
+    toolCalls = parsed.toolCallsSnapshot
+    return parsed.deltas.some(delta => delta.type === 'tool_call_ready')
+  }
+  expect(feed('delta', '{bad}')).toBe(false)
+  expect(feed('snapshot', ' [')).toBe(false)
+  expect(feed('delta', '{"x":42}] ')).toBe(true)
+  expect(feed('snapshot', '[]', 'tool_calls')).toBe(false)
+  expect(toolCalls[0].function.arguments).toBe('[]')
 })

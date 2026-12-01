@@ -1,4 +1,4 @@
-import { compressionService } from '@main/orchestration/chat/maintenance/MessageCompressionService'
+import { compressionService, type MeasuredCompressionStrategy } from '@main/orchestration/chat/maintenance/MessageCompressionService'
 import { chatDb } from '@main/db/chat'
 import { RUN_MAINTENANCE_EVENTS } from '@shared/run/maintenance-events'
 import { RunEventEmitterFactory } from '@main/orchestration/chat/run/infrastructure'
@@ -11,25 +11,23 @@ export class CompressionJobService {
     private readonly emitterFactory = new RunEventEmitterFactory()
   ) {}
 
-  shouldRun(args: PostRunJobInput, config: IAppConfig): boolean {
+  plan(args: PostRunJobInput, config: IAppConfig): MeasuredCompressionStrategy | undefined {
     const compressionConfig = config.compression
     if (!compressionConfig?.enabled || !compressionConfig.autoCompress || !args.chatEntity.id) {
-      return false
+      return undefined
     }
 
-    return compressionService.analyzeCompressionStrategy(
+    const strategy = compressionService.analyzeCompressionStrategy(
       args.messageBuffer,
       chatDb.getActiveCompressedSummariesByChatId(args.chatEntity.id),
       args.modelContext.model,
       compressionConfig
-    ).shouldCompress
+    )
+    return strategy.shouldCompress ? strategy : undefined
   }
 
-  async run(args: PostRunJobInput, config: IAppConfig): Promise<void> {
+  async run(args: PostRunJobInput, config: IAppConfig, strategy: MeasuredCompressionStrategy): Promise<void> {
     const compressionConfig = config.compression
-    if (!this.shouldRun(args, config) || !compressionConfig) {
-      return
-    }
     const chatId = args.chatEntity.id
     if (!chatId) {
       return
@@ -51,7 +49,7 @@ export class CompressionJobService {
         providerDefinition: args.modelContext.providerDefinition,
         config: compressionConfig,
         usage: args.usage
-      })
+      }, strategy)
 
       if (result.success) {
         emitter.emit(RUN_MAINTENANCE_EVENTS.COMPRESSION_COMPLETED, { result })

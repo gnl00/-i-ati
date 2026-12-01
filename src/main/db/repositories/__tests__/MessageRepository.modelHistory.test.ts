@@ -108,6 +108,25 @@ describe('model history selection', () => {
     }
   });
 
+  it('accepts gaps made up of delivery copies, including before the first covered model turn', () => {
+    const { db, repo, add } = fixture();
+    try {
+      add({ ...message('assistant', 'sent'), source: 'telegram_delivery' });
+      const user = add(message('user', 'request'));
+      add({ ...message('assistant', 'legacy'), source: 'telegram',
+        host: { type: 'telegram', peerId: '123', direction: 'outbound' } });
+      const assistant = add(message('assistant', 'answer'));
+      const latest = add(message('user', 'next request'));
+      const selected = repo.getMessagesForModel('chat', summary([user, assistant]));
+      expect(selected.summary?.messageIds).toEqual([user, assistant]);
+      expect(selected.messages.map(item => item.id)).toEqual([latest]);
+      expect(repo.getMessagesByChatUuid('chat')).toHaveLength(5);
+      expect(repo.getMessagesForModel('chat', summary([assistant])).summary).toBeNull();
+    } finally {
+      db.close();
+    }
+  });
+
   it.each(
     [
       [1, 2],

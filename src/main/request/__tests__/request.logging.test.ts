@@ -3,9 +3,9 @@ import { createTestUnifiedRequest } from './helpers'
 
 vi.mock('electron', () => ({
   app: {
-    isReady: () => false,
+    isReady: (): boolean => false,
     isPackaged: false,
-    getPath: () => '/tmp'
+    getPath: (): string => '/tmp'
   },
   BrowserWindow: class {},
   shell: {
@@ -20,7 +20,7 @@ vi.mock('electron', () => ({
 
 vi.mock('@main/main-window', () => ({
   mainWindow: {
-    isDestroyed: () => false,
+    isDestroyed: (): boolean => false,
     webContents: {
       send: vi.fn()
     }
@@ -151,7 +151,7 @@ describe('unifiedChatRequest logging', () => {
     const beforeFetch = vi.fn()
     const afterFetch = vi.fn()
     const controller = new AbortController()
-    controller.abort()
+    controller.abort(abortError)
 
     const { unifiedChatRequest } = await import('../index')
 
@@ -177,7 +177,7 @@ describe('unifiedChatRequest logging', () => {
       ok: false,
       status: 429,
       statusText: 'Too Many Requests',
-      text: async () => JSON.stringify({
+      text: async (): Promise<string> => JSON.stringify({
         request_id: 'req_123',
         error: {
           message: 'rate limit exceeded'
@@ -225,7 +225,7 @@ describe('unifiedChatRequest logging', () => {
     }
 
     const stream = {
-      [Symbol.asyncIterator]: async function *() {
+      [Symbol.asyncIterator]: async function *(): AsyncGenerator<{ id: string; model: string; content: string }> {
         yield {
           id: 'resp-1',
           model: 'test-model',
@@ -264,8 +264,9 @@ describe('unifiedChatRequest logging', () => {
       stream: true
     }), null, beforeFetch, afterFetch)
 
+    if (!response || !(Symbol.asyncIterator in response)) throw new Error('Expected a response stream')
     const chunks: IUnifiedResponse[] = []
-    await expect((async () => {
+    await expect((async (): Promise<void> => {
       for await (const chunk of response) {
         chunks.push(chunk)
       }

@@ -42,6 +42,11 @@ become items; standalone tool records remain model context and do not create emp
 transcript gaps. User items set `scrollAnchor=true`. Pending-to-committed assistant
 rows retain their stable React identity.
 
+Restoring a cached conversation reconciles persisted rows and renderer events
+through one message-ID index. Rows keep database order and stable references
+unless a newer revision replaces them. Buffered rows without IDs append in
+arrival order.
+
 All message bodies mount immediately; history does not replace fixed-height
 loading placeholders when scrolling into view. History items retain
 `content-visibility:auto` and intrinsic size for browser rendering optimization.

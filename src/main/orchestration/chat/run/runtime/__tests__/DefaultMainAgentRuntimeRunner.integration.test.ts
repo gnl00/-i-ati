@@ -1371,8 +1371,8 @@ describe('DefaultMainAgentRuntimeRunner integration', () => {
       signal: new AbortController().signal,
       toolConfirmationRequester: { request: vi.fn(async () => ({ approved: true })) } })
     expect(round).toBe(3)
-    expect(executeMock.mock.calls.map(([calls]) => calls.map(call => call.id))).toEqual([
-      sourceIds, ['read-0'], ['read-1'], ['read-2']
+    expect(executeMock.mock.calls.flatMap(([calls]) => calls.map(call => call.id))).toEqual([
+      ...sourceIds, 'read-0', 'read-1', 'read-2'
     ])
   })
 

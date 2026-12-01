@@ -101,14 +101,12 @@ const AssistantTextSegmentListComponent = ({
       ? typewriter.getSegmentState(item.segment.segmentId)
       : {
           shouldRender: true,
-          visibleTokens: [],
+          visibleText: undefined,
           isTyping: false
         }
     const shouldRender = segmentState.shouldRender
     const isTyping = segmentState.isTyping
-    const visibleText = isTyping
-      ? segmentState.visibleTokens.join('')
-      : undefined
+    const visibleText = isTyping ? segmentState.visibleText : undefined
 
     return (
       <div key={item.key} style={{ order: item.order }}>

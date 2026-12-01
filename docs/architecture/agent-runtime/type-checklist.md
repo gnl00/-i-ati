@@ -10,6 +10,7 @@
 | ContextRecord | Context | Loop / request projection |
 | AgentStep / ToolResultFact | Stable execution facts | Context record functions |
 | MaterializedProtocolRequest | ContextManager | ExecutableRequestAdapter |
+| PreparedUnifiedRequest | Provider request preparation | Context budget / HTTP dispatch |
 | IUnifiedRequest / ModelResponseStream | Model bridge | Provider / Loop parser |
 | ContextSnapshot / AgentLoopResult | Loop terminal | Host / CLI artifacts |
 

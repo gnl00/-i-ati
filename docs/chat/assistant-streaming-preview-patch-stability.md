@@ -2,12 +2,14 @@
 
 ## Context
 
-Assistant streaming text uses two update paths during a run.
+Current desktop delivery uses `PREVIEW_UPDATED` for complete snapshots and
+`PREVIEW_SEGMENT_APPENDED` for coalesced suffixes. Renderer ingress applies
+each suffix as soon as it arrives. Other host consumers receive the internal
+`PREVIEW_SEGMENT_UPDATED` projection. The renderer still accepts that absolute
+patch when one is forwarded. See [desktop streaming previews](../architecture/streaming-main-ipc.md)
+for offset checks, lifecycle ordering, and subscription recovery.
 
-1. `PREVIEW_UPDATED` installs or replaces the current preview assistant message.
-2. `PREVIEW_SEGMENT_UPDATED` updates the active preview text or reasoning segment through `PreviewPatchBatcher`.
-
-The assistant message renderer maps preview text segments into `AssistantTextSegmentList`, then `useMessageTypewriter` reads the current segment content and reveals visible tokens through `StreamingMarkdownSwitch`.
+The original incident below affected the renderer's absolute patch batching path.
 
 ## Failure Mode
 

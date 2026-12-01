@@ -82,12 +82,18 @@ describe('RunEventEmitter', () => {
       submissionId: 'submission-output'
     })
     const transportOnlyEvents: RunEventType[] = [
-      ...Object.values(CHAT_RENDER_EVENTS),
+      ...Object.values(CHAT_RENDER_EVENTS).filter(type => type !== CHAT_RENDER_EVENTS.PREVIEW_SEGMENT_APPENDED),
       CHAT_HOST_EVENTS.MESSAGES_LOADED,
       RUN_EVENTS.TOOL_EXECUTION_OUTPUT
     ]
     for (const type of transportOnlyEvents) {
-      emitter.emit(type, {} as RunEventPayloads[typeof type])
+      const segment = { type: 'text', segmentId: 'preview:t', timestamp: 1, content: 'x' } as const
+      const payload = type === CHAT_RENDER_EVENTS.PREVIEW_UPDATED
+        ? { message: { body: { role: 'assistant', content: 'x', segments: [segment], typewriterCompleted: false } } }
+        : type === CHAT_RENDER_EVENTS.PREVIEW_SEGMENT_UPDATED
+          ? { patch: { segment: { ...segment, content: 'xy' }, content: 'xy', typewriterCompleted: false } }
+          : {}
+      emitter.emit(type, payload as RunEventPayloads[typeof type])
     }
     emitter.emit(RUN_EVENTS.RUN_STATE_CHANGED, {
       state: 'streaming'
@@ -100,7 +106,8 @@ describe('RunEventEmitter', () => {
     ])
     expect(webContentsSendMock.mock.calls.map(([, event]) => event.type)).toEqual([
       RUN_EVENTS.RUN_ACCEPTED,
-      ...transportOnlyEvents,
+      ...transportOnlyEvents.map(type => type === CHAT_RENDER_EVENTS.PREVIEW_SEGMENT_UPDATED
+        ? CHAT_RENDER_EVENTS.PREVIEW_SEGMENT_APPENDED : type),
       RUN_EVENTS.RUN_STATE_CHANGED
     ])
     expect(sink.handleEvent).toHaveBeenCalledTimes(transportOnlyEvents.length + 2)

@@ -22,6 +22,7 @@ export interface ToolCallAssemblyState {
   toolName?: string
   argumentsBuffer: string
   readyEmitted?: boolean
+  jsonScan?: JsonArgumentScan
 }
 
 export interface ModelResponseParserState {
@@ -52,14 +53,51 @@ export const createInitialModelResponseParserState = (): ModelResponseParserStat
   toolCallAssemblies: []
 })
 
-const parseJsonLike = (value: string): boolean => {
-  const trimmed = value.trim()
-  if (!trimmed) return false
-  if (!(trimmed.startsWith('{') || trimmed.startsWith('['))) return false
+interface JsonArgumentScan {
+  phase: 'leading' | 'open' | 'closed' | 'invalid'
+  depth: number
+  quoted: boolean
+  escaped: boolean
+}
+
+// The structural scan only identifies a candidate. JSON.parse still validates the complete value.
+const scanArgumentFragment = (previous: JsonArgumentScan | undefined, fragment: string): JsonArgumentScan => {
+  const scan: JsonArgumentScan = previous
+    ? { ...previous }
+    : { phase: 'leading', depth: 0, quoted: false, escaped: false }
+  for (const char of fragment) {
+    if (scan.phase === 'invalid') break
+    if (scan.phase !== 'open') {
+      if (/\s/.test(char)) continue
+      if (scan.phase === 'closed' || (char !== '{' && char !== '[')) {
+        scan.phase = 'invalid'
+        break
+      }
+      scan.phase = 'open'
+    }
+    if (scan.quoted) {
+      if (scan.escaped) scan.escaped = false
+      else if (char === '\\') scan.escaped = true
+      else if (char === '"') scan.quoted = false
+    } else if (char === '"') {
+      scan.quoted = true
+    } else if (char === '{' || char === '[') {
+      scan.depth++
+    } else if (char === '}' || char === ']') {
+      if (--scan.depth === 0) scan.phase = 'closed'
+    }
+  }
+  return scan
+}
+
+const hasCompleteArguments = (assembly: ToolCallAssemblyState): boolean => {
+  if (assembly.jsonScan?.phase !== 'closed') return false
   try {
-    JSON.parse(trimmed)
+    JSON.parse(assembly.argumentsBuffer.trim())
     return true
   } catch {
+    // Appending bytes cannot repair an already closed malformed root. A snapshot resets the scan.
+    assembly.jsonScan = { ...assembly.jsonScan, phase: 'invalid' }
     return false
   }
 }
@@ -152,10 +190,11 @@ export class DefaultModelResponseParser implements ModelResponseParser {
         assembly.toolName = toolCallChunk.toolCall.function.name
       }
 
-      if (toolCallChunk.argumentsMode === 'snapshot') {
-        assembly.argumentsBuffer = toolCallChunk.toolCall.function?.arguments || ''
-      } else if (toolCallChunk.toolCall.function?.arguments) {
-        assembly.argumentsBuffer += toolCallChunk.toolCall.function.arguments
+      const fragment = toolCallChunk.toolCall.function?.arguments || ''
+      const replacesBuffer = toolCallChunk.argumentsMode === 'snapshot'
+      assembly.argumentsBuffer = replacesBuffer ? fragment : assembly.argumentsBuffer + fragment
+      if (!assembly.readyEmitted && (fragment || replacesBuffer)) {
+        assembly.jsonScan = scanArgumentFragment(replacesBuffer ? undefined : assembly.jsonScan, fragment)
       }
 
       this.syncToolCallSnapshot(toolCallsSnapshot, assembly)
@@ -163,7 +202,7 @@ export class DefaultModelResponseParser implements ModelResponseParser {
       if (
         assembly.toolName &&
         !assembly.readyEmitted &&
-        (parseJsonLike(assembly.argumentsBuffer) || input.chunk.finishReason === 'tool_calls')
+        (input.chunk.finishReason === 'tool_calls' || hasCompleteArguments(assembly))
       ) {
         assembly.readyEmitted = true
         deltas.push({

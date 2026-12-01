@@ -116,6 +116,24 @@ describe('MessageCompressionService', () => {
     expect(service.shouldCompress(700, 1000, config)).toBe(true)
   })
 
+  it('reuses a measured selection until the active coverage changes', async () => {
+    const service = new MessageCompressionService()
+    const count = vi.spyOn(service, 'countContextTokens')
+    const messages = [message(1, 'user', 'old question'), message(2, 'assistant', 'answer '.repeat(1000)),
+      message(3, 'user', 'new question')]
+    const job = { messages, chatId: 1, chatUuid: 'chat-1', model, account, providerDefinition, config }
+    databaseMock.getActiveCompressedSummariesByChatId.mockReturnValue([])
+    agentMock.mockResolvedValue('summary')
+    const strategy = service.analyzeCompressionStrategy(messages, [], model, config)
+    expect((await service.compress(job, strategy)).success).toBe(true)
+    expect(count).toHaveBeenCalledTimes(1)
+    databaseMock.getActiveCompressedSummariesByChatId.mockReturnValue([{ id: 1, messageIds: [1, 2] }])
+    const fresh = await service.compress(job, strategy)
+    expect(fresh.error).toBe('No need to compress')
+    expect(count).toHaveBeenCalledTimes(2)
+    expect(agentMock).toHaveBeenCalledTimes(1)
+  })
+
   it('prewarms older history while retaining the current turn', () => {
     const service = new MessageCompressionService()
     const messages = [
@@ -146,7 +164,7 @@ describe('MessageCompressionService', () => {
 
     const strategy = service.analyzeCompressionStrategy(messages, summaries, model, config)
 
-    expect(strategy).toEqual({
+    expect(strategy).toMatchObject({
       shouldCompress: true,
       messagesToCompress: [3, 4, 5, 6, 7, 8],
       messagesToKeep: [9, 10],
@@ -198,7 +216,7 @@ describe('MessageCompressionService', () => {
 
     const strategy = service.analyzeCompressionStrategy(messages, summaries, model, config)
 
-    expect(strategy).toEqual({
+    expect(strategy).toMatchObject({
       shouldCompress: true,
       messagesToCompress: [3, 4, 5, 6, 7, 8, 9],
       messagesToKeep: [10, 11],
@@ -237,7 +255,7 @@ describe('MessageCompressionService', () => {
 
     const strategy = service.analyzeCompressionStrategy(messages, [], model, config)
 
-    expect(strategy).toEqual({
+    expect(strategy).toMatchObject({
       shouldCompress: true,
       messagesToCompress: [1, 2, 3, 4, 5, 6, 7],
       messagesToKeep: [8, 9],
@@ -269,7 +287,7 @@ describe('MessageCompressionService', () => {
 
     const strategy = service.analyzeCompressionStrategy(messages, summaries, model, config)
 
-    expect(strategy).toEqual({
+    expect(strategy).toMatchObject({
       shouldCompress: false,
       messagesToCompress: [],
       messagesToKeep: [2, 3, 4],

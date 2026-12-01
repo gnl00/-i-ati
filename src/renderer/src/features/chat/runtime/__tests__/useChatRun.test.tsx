@@ -75,6 +75,7 @@ vi.mock('@renderer/features/chat/state/chatStore', () => {
 })
 
 vi.mock('@renderer/infrastructure/ipc', () => ({
+  invokeRunPreviewReplay: vi.fn(async () => {}),
   invokeRunStart,
   invokeRunCancel,
   invokeRunSteer,
@@ -102,7 +103,7 @@ describe('useChatRun', () => {
   let root: Root
   let hookResult: ReturnType<typeof useChatRun> | undefined
 
-  function Probe() {
+  function Probe(): null {
     hookResult = useChatRun()
     return null
   }

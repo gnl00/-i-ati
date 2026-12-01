@@ -26,6 +26,7 @@ phase, not current behavior or fresh acceptance evidence. See
 
 ### Chat
 
+- [at-i 对话流畅度与 Agent 吞吐验收](2026/chat/2026-12-01-chat-throughput-implementation.md)
 - [ContextManager 优化与中间表示审阅](2026/chat/2026-10-30-context-manager-review.md)
 
 - [Chat scroll bottom button fix](2026/chat/2026-09-29-chat-scroll-bottom-button-fix.md)

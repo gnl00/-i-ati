@@ -1,5 +1,5 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
-import { invalidateRequestAdapterCache, resolveAdapterForRequest, adapterManager } from '..'
+import { describe, expect, it, vi } from 'vitest'
+import { resolveAdapterForRequest } from '..'
 
 vi.mock('electron', () => ({
   app: {
@@ -28,74 +28,50 @@ vi.mock('@main/main-window', () => ({
 }))
 
 describe('request adapter resolution', () => {
-  afterEach(async () => {
-    adapterManager.clear()
-    vi.restoreAllMocks()
+  it.each([
+    'openai-chat-compatible-adapter',
+    'openai-responses-compatible-adapter',
+    'claude-compatible-adapter',
+    'google-gemini-compatible-adapter',
+    'openai-image-compatible-adapter'
+  ])('allocates a request-local adapter for %s', async (pluginId) => {
+    const first = await resolveAdapterForRequest(pluginId)
+    const second = await resolveAdapterForRequest(pluginId)
+    expect(first.providerType).toBe(second.providerType)
+    expect(first).not.toBe(second)
   })
 
-  it('resolves built-in adapters without touching unrelated broken local plugins', async () => {
-    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
-
-    const adapter = await resolveAdapterForRequest('openai-chat-compatible-adapter', [
-      {
-        pluginId: 'openai-chat-compatible-adapter',
-        name: 'OpenAI Chat Compatible Adapter',
-        enabled: true,
-        source: 'built-in',
-        status: 'installed',
-        capabilities: [{
-          kind: 'request-adapter',
-          data: {
-            providerType: 'openai',
-            modelTypes: ['llm', 'vlm', 'mllm']
-          }
-        }]
-      },
-      {
-        pluginId: 'google-gemini-compatible-adapter-typescript',
-        name: 'Google Gemini Compatible Adapter',
-        enabled: true,
-        source: 'local',
-        status: 'installed',
-        manifestPath: '/tmp/missing/plugin.json',
-        installRoot: '/tmp/missing',
-        capabilities: [{
-          kind: 'request-adapter',
-          data: {
-            providerType: 'gemini',
-            modelTypes: ['llm', 'vlm']
-          }
-        }]
+  it('keeps a complete tool response paired with its own Claude request', async () => {
+    const responses = await Promise.all(['first', 'second'].map(async label => {
+      const adapter = await resolveAdapterForRequest('claude-compatible-adapter')
+      const events = [
+        { type: 'message_start', message: { id: label, model: label } },
+        { type: 'content_block_start', index: 0, content_block: { type: 'tool_use', id: label, name: 'example' } },
+        { type: 'content_block_delta', index: 0, delta: { type: 'input_json_delta', partial_json: JSON.stringify({ label }) } },
+        { type: 'content_block_stop', index: 0 }
+      ]
+      const reader = new ReadableStream<string>({
+        start(controller): void {
+          for (const event of events) controller.enqueue(`data: ${JSON.stringify(event)}\n\n`)
+          controller.close()
+        }
+      }).getReader()
+      const calls: Array<{ id: string; model: string; arguments: string }> = []
+      for await (const response of adapter.transformStreamResponse(reader)) {
+        for (const tool of response.toolCalls ?? []) {
+          calls.push({ id: tool.id, model: response.model, arguments: tool.function.arguments })
+        }
       }
-    ])
-
-    expect(adapterManager.listAdapters()).toEqual(['openai-chat-compatible-adapter'])
-    expect(adapter).toBe(adapterManager.getAdapter('openai-chat-compatible-adapter'))
-    expect(warnSpy).not.toHaveBeenCalled()
+      return calls
+    }))
+    expect(responses).toEqual(['first', 'second'].map(label => [
+      { id: label, model: label, arguments: JSON.stringify({ label }) }
+    ]))
   })
 
-  it('rejects external request adapter plugin ids during adapter resolution', async () => {
-    invalidateRequestAdapterCache()
-
-    await expect(resolveAdapterForRequest('gemini-compatible-adapter', [
-      {
-        pluginId: 'gemini-compatible-adapter',
-        name: 'Gemini Compatible Adapter',
-        enabled: true,
-        source: 'local',
-        status: 'installed',
-        manifestPath: '/tmp/gemini/plugin.json',
-        installRoot: '/tmp/gemini',
-        capabilities: [{
-          kind: 'request-adapter',
-          data: {
-            providerType: 'gemini',
-            modelTypes: ['llm', 'vlm']
-          }
-        }]
-      }
-    ])).rejects.toThrow('No built-in adapter found for plugin id: gemini-compatible-adapter')
-
-    expect(adapterManager.listAdapters()).toEqual([])
+  it('rejects external adapter plugin ids', async () => {
+    await expect(resolveAdapterForRequest('gemini-compatible-adapter')).rejects.toThrow(
+      'No built-in adapter found for plugin id: gemini-compatible-adapter'
+    )
   })
 })

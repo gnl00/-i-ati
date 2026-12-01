@@ -92,3 +92,5 @@ Use sequential names such as `0001-chat-runtime-host-boundary.md`.
 - [0055: Telegram current conversation](0055-telegram-current-conversation.md) - Accepted
 
 - [0056: Agent core attempts and state](0056-agent-core-attempts-and-state.md) - Accepted
+
+- [0059: Request state, desktop previews and fetch scheduling](0059-streaming-and-tool-throughput.md) - Accepted

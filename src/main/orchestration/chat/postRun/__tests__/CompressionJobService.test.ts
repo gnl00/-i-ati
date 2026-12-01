@@ -107,7 +107,7 @@ describe('CompressionJobService', () => {
     summariesMock.mockReturnValue(summaries)
     const service = new CompressionJobService()
 
-    expect(service.shouldRun(args, config)).toBe(true)
+    expect(service.plan(args, config)).toMatchObject({ shouldCompress: true })
     expect(summariesMock).toHaveBeenCalledWith(1)
     expect(strategyMock).toHaveBeenCalledWith(
       args.messageBuffer, summaries, args.modelContext.model, config.compression
@@ -118,9 +118,7 @@ describe('CompressionJobService', () => {
     strategyMock.mockReturnValue({ shouldCompress: false })
     const service = new CompressionJobService()
 
-    expect(service.shouldRun(args, config)).toBe(false)
-    await service.run(args, config)
-
+    expect(service.plan(args, config)).toBeUndefined()
     expect(compressionMock).not.toHaveBeenCalled()
     expect(emitterInstances).toHaveLength(0)
   })
@@ -130,22 +128,23 @@ describe('CompressionJobService', () => {
     { compression: { ...config.compression, autoCompress: false } },
     {}
   ])('skips strategy evaluation when automatic compression is disabled: %j', disabledConfig => {
-    expect(new CompressionJobService().shouldRun(args, disabledConfig as IAppConfig)).toBe(false)
+    expect(new CompressionJobService().plan(args, disabledConfig as IAppConfig)).toBeUndefined()
     expect(summariesMock).not.toHaveBeenCalled()
     expect(strategyMock).not.toHaveBeenCalled()
   })
 
   it('skips strategy evaluation without a persisted chat', () => {
-    expect(new CompressionJobService().shouldRun({
+    expect(new CompressionJobService().plan({
       ...args, chatEntity: { ...args.chatEntity, id: undefined }
-    }, config)).toBe(false)
+    }, config)).toBeUndefined()
     expect(summariesMock).not.toHaveBeenCalled()
   })
 
   it('emits completed when compression succeeds', async () => {
     const service = new CompressionJobService()
 
-    await service.run(args, config)
+    await service.run(args, config, service.plan(args, config)!)
+    expect(strategyMock).toHaveBeenCalledTimes(1)
 
     expect(compressionMock).toHaveBeenCalledTimes(1)
     expect(emitterInstances[0]?.emit).toHaveBeenCalledWith(RUN_EVENTS.COMPRESSION_STARTED, {
@@ -163,7 +162,8 @@ describe('CompressionJobService', () => {
       error: 'compression failed'
     } as CompressionResult)
 
-    await service.run(args, config)
+    await service.run(args, config, service.plan(args, config)!)
+    expect(strategyMock).toHaveBeenCalledTimes(1)
 
     expect(emitterInstances[0]?.emit).toHaveBeenCalledWith(RUN_EVENTS.COMPRESSION_FAILED, {
       error: {

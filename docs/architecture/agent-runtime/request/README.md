@@ -25,7 +25,7 @@ Documentation: [Agent runtime](../README.md)
 - runtime 应在 run 启动时 resolve 好它，再交给 loop 使用
 - 如果未来需要不同 step 使用不同规格，应显式产生新的 spec，而不是在原对象上原地修改
 - 认证维度也应在这里显式提供，不允许下游再偷偷补一份 request auth context
-- `ContextManager.prepare()` 会消费这份 spec，但产出的是协议层请求结果，不直接承诺等同于现有 `IUnifiedRequest`
+- `ContextManager.prepare()` 消费这份 spec，先投影协议消息，再返回通过预算校验的模型发送输入
 - 协议层请求中的 user message 需要保留 typed content parts，不允许在 request 侧丢失多模态输入
 
 ## 这一层不负责什么

@@ -4,7 +4,8 @@ import type { ContextRecord } from '../context/ContextRecord'
 import type { ContextSnapshot } from '../context/ContextSnapshot'
 import type { AgentRequestSpec } from '../request/AgentRequestSpec'
 import { projectContextRequest, type MaterializedProtocolRequest } from '../context/ContextRequest'
-import { DefaultExecutableRequestAdapter } from '../model/ExecutableRequestAdapter'
+import type { ModelStreamExecutor, ModelStreamExecutorInput } from '../model/ModelStreamExecutor'
+import { DefaultExecutableRequestAdapter, type ExecutableRequestAdapter } from '../model/ExecutableRequestAdapter'
 import { compactContext, type ContextCompressionInput } from './ContextCompactor'
 import { measureRequestComposition } from './RequestCompositionMetrics'
 import { RequestTokenizer, resolveContextBudget } from './RequestTokenizer'
@@ -15,14 +16,15 @@ const isVisibleUser = (record: ContextRecord): boolean =>
 
 export interface ContextManagerOptions {
   compress?: (input: ContextCompressionInput) => Promise<string>
-  measureRequest?: (request: IUnifiedRequest) => Promise<Record<string, unknown>>
+  executableRequestAdapter?: ExecutableRequestAdapter
+  prepareRequest?: ModelStreamExecutor['prepareRequest']
 }
 
 /** Sole owner of live model context. Raw facts remain complete; only the request view changes. */
 export class ContextManager {
   private readonly records: ContextRecord[]
   private readonly tokenizer: RequestTokenizer
-  private readonly adapter = new DefaultExecutableRequestAdapter()
+  private readonly adapter: ExecutableRequestAdapter
   private readonly currentUser: number
   private pendingTools?: number
   private covered = 0
@@ -36,6 +38,7 @@ export class ContextManager {
     private readonly identity: { id: string; timestamp: number },
     private readonly options: ContextManagerOptions = {}
   ) {
+    this.adapter = options.executableRequestAdapter ?? new DefaultExecutableRequestAdapter()
     this.records = [...initialRecords]
     this.tokenizer = new RequestTokenizer(requestSpec.model)
     this.currentUser = this.records.findLastIndex(isVisibleUser)
@@ -62,7 +65,7 @@ export class ContextManager {
     }
   }
 
-  async prepare(signal?: AbortSignal): Promise<MaterializedProtocolRequest> {
+  async prepare(signal?: AbortSignal): Promise<ModelStreamExecutorInput> {
     signal?.throwIfAborted()
     const required = new Set<number>()
     // All active-run user instructions remain pinned. Runtime context uses the latest value per source.
@@ -104,22 +107,25 @@ export class ContextManager {
         requestSpec: this.requestSpec
       })
     }
-    const measure = async (
-      request: MaterializedProtocolRequest
-    ): Promise<{ bodyBytes: number; tokens: number; budget: ReturnType<typeof resolveContextBudget> }> => {
+    const measure = async (request: MaterializedProtocolRequest): Promise<{
+      execution: ModelStreamExecutorInput
+      bodyBytes: number
+      tokens: number
+      budget: ReturnType<typeof resolveContextBudget>
+    }> => {
       const unified = this.adapter.adapt(request)
-      const body = this.options.measureRequest
-        ? await this.options.measureRequest(unified)
-        : {
-            system: unified.systemPrompt,
-            messages: unified.messages,
-            tools: unified.tools,
-            options: unified.options,
-            ...unified.requestOverrides
-          }
+      const prepared = await this.options.prepareRequest?.(unified)
       signal?.throwIfAborted()
-      const serialized = JSON.stringify(body)
+      const body = prepared?.body ?? {
+        system: unified.systemPrompt,
+        messages: unified.messages,
+        tools: unified.tools,
+        options: unified.options,
+        ...unified.requestOverrides
+      }
+      const serialized = prepared?.serializedBody ?? JSON.stringify(body)
       return {
+        execution: { request: unified, prepared },
         bodyBytes: Buffer.byteLength(serialized),
         tokens: this.tokenizer.count(serialized),
         budget: resolveContextBudget(
@@ -140,7 +146,7 @@ export class ContextManager {
         bodyBytes: measured.bodyBytes, parts: measureRequestComposition(request), systemPromptParts: this.requestSpec.systemPromptParts,
         omittedRecords: this.records.length - retained.length, summarized: Boolean(this.summary)
       })
-      return request
+      return measured.execution
     }
 
     const mandatory = this.records.filter((_record, i) => required.has(i))
@@ -268,7 +274,7 @@ export class ContextManager {
       summarized: Boolean(summary),
       compressionFailed
     })
-    return request
+    return measured.execution
   }
 
   private contextNote(text: string): ContextRecord {

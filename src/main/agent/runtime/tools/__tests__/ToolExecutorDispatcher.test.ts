@@ -517,7 +517,7 @@ describe('DefaultToolExecutorDispatcher', () => {
 
     expect(order).toEqual(['started', 'output:1', 'output:2', 'completed'])
   })
-  it('starts three fetches together, publishes fast completion once, and queues the fourth', async () => {
+  it('starts the fourth fetch as soon as a slot frees and publishes each result once', async () => {
     const emitter = createEventEmitter()
     const groups: string[][] = []
     const pending = new Map<string, (status?: ToolExecutionResult['status']) => void>()
@@ -537,15 +537,13 @@ describe('DefaultToolExecutorDispatcher', () => {
     const dispatcher = new DefaultToolExecutorDispatcher({ runtimeClock: { now: (): number => 100 },
       agentEventEmitter: emitter, executeToolCalls: executor })
     const dispatched = dispatcher.dispatch(fetchBatch(4))
-    expect(groups).toEqual([['fetch-0', 'fetch-1', 'fetch-2']])
+    expect(groups.flat()).toEqual(['fetch-0', 'fetch-1', 'fetch-2'])
     pending.get('fetch-2')!()
     await vi.waitFor(() => expect(emitter.emitToolExecutionCompleted).toHaveBeenCalledTimes(1))
     expect(vi.mocked(emitter.emitToolExecutionCompleted).mock.calls[0][0].result.toolCallId).toBe('fetch-2')
-    expect(groups).toHaveLength(1)
+    await vi.waitFor(() => expect(groups.flat()).toEqual(['fetch-0', 'fetch-1', 'fetch-2', 'fetch-3']))
     pending.get('fetch-0')!('error')
     pending.get('fetch-1')!()
-    await vi.waitFor(() => expect(groups).toHaveLength(2))
-    expect(groups[1]).toEqual(['fetch-3'])
     pending.get('fetch-3')!()
     const outcome = await dispatched
     expect(outcome).toMatchObject({ status: 'completed', results: [
@@ -571,7 +569,7 @@ describe('DefaultToolExecutorDispatcher', () => {
     const dispatcher = new DefaultToolExecutorDispatcher({ runtimeClock: { now: (): number => 100 },
       executeToolCalls, requestConfirmation: async (): Promise<{ approved: boolean }> => { order.push('confirmation'); return { approved: true } } })
     const outcome = await dispatcher.dispatch(batch)
-    expect(order).toEqual(['fetch-0,fetch-1', 'fetch-2', 'fetch-3', 'confirmation', 'fetch-4', 'fetch-5', 'fetch-6'])
+    expect(order).toEqual(['fetch-0', 'fetch-1', 'fetch-2', 'fetch-3', 'confirmation', 'fetch-4', 'fetch-5', 'fetch-6'])
     expect(outcome).toMatchObject({ status: 'completed', results: [ {}, {}, {}, {}, {}, {}, {},
       { toolCallId: 'fetch-7', content: { status: 'deferred_due_to_user_question' } }
     ] })
@@ -598,7 +596,36 @@ describe('DefaultToolExecutorDispatcher', () => {
       { toolCallId: 'fetch-0', status: 'aborted' }, { toolCallId: 'fetch-1', status: 'aborted' },
       { toolCallId: 'fetch-2', status: 'aborted' }
     ] })
-    expect(executor).toHaveBeenCalledTimes(1)
+    expect(executor).toHaveBeenCalledTimes(3)
+  })
+
+  it('quiesces in-flight fetches before reporting an event sink failure', async () => {
+    const emitter = createEventEmitter()
+    const error = new Error('progress sink closed')
+    vi.mocked(emitter.emitToolExecutionStarted).mockImplementation(async event => {
+      if (event.toolCallId === 'fetch-0') throw error
+    })
+    const finish = new Map<string, () => void>()
+    const dispatcher = new DefaultToolExecutorDispatcher({
+      runtimeClock: { now: (): number => 100 },
+      agentEventEmitter: emitter,
+      executeToolCalls: async ([call], context): Promise<ToolExecutionResult[]> => {
+        const id = call.id!
+        context.onProgress({ id, name: call.function, phase: 'started' })
+        await new Promise<void>(resolve => { finish.set(id, resolve) })
+        return [{ id, name: call.function, index: call.index!, cost: 1, content: null, status: 'success' }]
+      }
+    })
+    let settled = false
+    const run = dispatcher.dispatch(fetchBatch(4)).finally(() => { settled = true })
+    await vi.waitFor(() => expect(emitter.emitToolExecutionStarted).toHaveBeenCalledTimes(3))
+    finish.get('fetch-1')!()
+    await vi.waitFor(() => expect(emitter.emitToolExecutionCompleted).toHaveBeenCalledTimes(1))
+    expect(finish.has('fetch-3')).toBe(false)
+    expect(settled).toBe(false)
+    finish.get('fetch-0')!()
+    finish.get('fetch-2')!()
+    await expect(run).rejects.toBe(error)
   })
 
   it('stops after an aborted fetch group even when the parent signal stays live', async () => {
@@ -610,7 +637,7 @@ describe('DefaultToolExecutorDispatcher', () => {
       { toolCallId: 'fetch-0', status: 'success' }, { toolCallId: 'fetch-1', status: 'aborted' },
       { toolCallId: 'fetch-2', status: 'success' }
     ] })
-    expect(executeToolCalls).toHaveBeenCalledTimes(1)
+    expect(executeToolCalls).toHaveBeenCalledTimes(3)
   })
 
   it('routes interleaved output by call and preserves each call event order and timing', async () => {
@@ -620,23 +647,28 @@ describe('DefaultToolExecutorDispatcher', () => {
     vi.mocked(emitter.emitToolExecutionOutput).mockImplementation(async e => { events.push('output:' + e.toolCallId) })
     vi.mocked(emitter.emitToolExecutionCompleted).mockImplementation(async e => { events.push('done:' + e.result.toolCallId) })
     let now = 0
+    const complete = new Map<number, () => void>()
     const dispatcher = new DefaultToolExecutorDispatcher({ runtimeClock: { now: (): number => now }, agentEventEmitter: emitter,
-      executeToolCalls: async (calls, context): Promise<ToolExecutionResult[]> => {
-        for (const call of calls) context.onProgress({ id: call.id!, name: call.function, phase: 'started' })
-        const results = calls.map(call => ({ id: call.id!, index: call.index!, name: call.function,
-          content: null, cost: 1, status: 'success' as const }))
-        for (const index of [1, 0]) {
-          const call = calls[index]
-          context.onProgress({ id: call.id!, name: call.function, phase: 'output', output: {
-            toolCallId: call.id!, sequence: 1, chunks: [{ stream: 'stdout', text: String(index) }], stdoutBytes: 1, stderrBytes: 0 } })
-          now = index === 1 ? 20 : 50
-          context.onProgress({ id: call.id!, name: call.function, phase: 'completed', result: results[index] })
-        }
-        return results.reverse()
-      } })
+      executeToolCalls: ([call], context): Promise<ToolExecutionResult[]> => new Promise(resolve => {
+        const id = call.id!
+        const index = call.index!
+        context.onProgress({ id, name: call.function, phase: 'started' })
+        complete.set(index, () => {
+          context.onProgress({ id, name: call.function, phase: 'output', output: {
+            toolCallId: id, sequence: 1, chunks: [{ stream: 'stdout', text: String(index) }], stdoutBytes: 1, stderrBytes: 0 } })
+          const result = { id, index, name: call.function, content: null, cost: 1, status: 'success' as const }
+          context.onProgress({ id, name: call.function, phase: 'completed', result })
+          resolve([result])
+        })
+      }) })
     const batch = fetchBatch(2)
     batch.calls.forEach(call => { call.startedAt = 0 })
-    expect(await dispatcher.dispatch(batch)).toMatchObject({ status: 'completed', results: [
+    const run = dispatcher.dispatch(batch)
+    now = 20
+    complete.get(1)!()
+    now = 50
+    complete.get(0)!()
+    expect(await run).toMatchObject({ status: 'completed', results: [
       { toolCallId: 'fetch-0', latencyCost: 50, executionStartedAt: 0 },
       { toolCallId: 'fetch-1', latencyCost: 20, executionStartedAt: 0 }
     ] })
@@ -650,6 +682,7 @@ describe('DefaultToolExecutorDispatcher', () => {
     const dispatcher = new DefaultToolExecutorDispatcher({ runtimeClock: { now: (): number => 100 },
       signal: controller.signal, abortedResultDisposition: 'non_terminal',
       executeToolCalls: async (calls): Promise<ToolExecutionResult[]> => {
+        await Promise.resolve()
         controller.abort(new Error('Stopped'))
         return calls.map(call => ({ id: call.id!, index: call.index!, name: call.function,
           content: { success: false, error: 'Stopped' }, cost: 1, status: 'success' as const }))
