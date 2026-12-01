@@ -9,12 +9,11 @@ import { Tabs, TabsContent } from '@renderer/shared/components/ui/tabs'
 import { cn } from '@renderer/shared/lib/utils'
 import { useMcpConnection } from '@renderer/features/settings/mcps/useMcpConnection'
 import { useMcpRuntimeStore } from '@renderer/features/settings/mcps/mcpRuntimeStore'
-import CodeMirror from '@uiw/react-codemirror'
-import { json } from '@codemirror/lang-json'
 import { Code, Clipboard, Globe, Loader2, Search, Server } from 'lucide-react'
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import ExpandableSearchInput from '../common/ExpandableSearchInput'
+import { SettingsJsonEditor } from '../common/SettingsJsonEditor'
 import type {
   CachedServers,
   MCPServersManagerProps,
@@ -657,10 +656,9 @@ export const MCPServersManagerContent: React.FC<
             ) : (
               <>
                 <div className="relative min-h-0 flex-1 overflow-hidden">
-                  <CodeMirror
+                  <SettingsJsonEditor
                     value={configJson}
                     height="100%"
-                    extensions={[json()]}
                     onChange={(value) => handleJsonConfigChange(value)}
                     theme="dark"
                     basicSetup={{

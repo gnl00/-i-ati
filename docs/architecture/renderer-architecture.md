@@ -32,6 +32,9 @@ tool bridges, then mounts `app/App.tsx`. The application shell composes feature
 entry points such as chat, settings, and artifacts. Shared providers own stable
 cross-feature contexts such as the active color theme.
 
+Settings loads CodeMirror and its JSON language extension when either JSON
+editor is opened. Both editors use the same Settings-local loading boundary.
+
 ## Feature ownership
 
 `features/chat/` owns the chat shell, input, message rendering, runtime,

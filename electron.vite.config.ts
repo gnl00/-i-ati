@@ -77,13 +77,6 @@ export default defineConfig({
         output: {
           manualChunks: {
             katex: ['katex'],
-            codemirror: [
-              '@codemirror/state',
-              '@codemirror/view',
-              '@codemirror/language',
-              '@codemirror/lang-json',
-              '@uiw/react-codemirror'
-            ],
             markdown: [
               'react-markdown',
               'remark-gfm',

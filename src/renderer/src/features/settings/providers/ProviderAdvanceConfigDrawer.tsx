@@ -4,8 +4,7 @@ import DrawerHeaderBar from '@renderer/shared/components/ui/DrawerHeaderBar'
 import { Button } from '@renderer/shared/components/ui/button'
 import { toast } from 'sonner'
 import { Badge } from '@renderer/shared/components/ui/badge'
-import CodeMirror from '@uiw/react-codemirror'
-import { json } from '@codemirror/lang-json'
+import { SettingsJsonEditor } from '../common/SettingsJsonEditor'
 
 type ProviderAdvanceConfigDrawerProps = {
   open: boolean
@@ -104,10 +103,9 @@ export const ProviderAdvanceConfigDrawer: React.FC<ProviderAdvanceConfigDrawerPr
             </p>
           </div>
           <div className="min-h-[220px] rounded-xl border border-gray-200/80 dark:border-(--app-border-standard) bg-white dark:bg-(--app-surface-inset) overflow-hidden">
-            <CodeMirror
+            <SettingsJsonEditor
               value={draft}
               height="220px"
-              extensions={[json()]}
               onChange={(value) => setDraft(value)}
               theme="dark"
               placeholder='{\n  \"temperature\": 0.7,\n  \"tool_config\": { \"mode\": \"auto\" }\n}'

@@ -73,6 +73,7 @@ phase, not current behavior or fresh acceptance evidence. See
 
 ### Renderer
 
+- [ati Renderer 样式性能与 StyleX 迁移实施指南](2026/renderer/2026-12-01-renderer-stylex-implementation.md)
 - [Chat store refactor summary](2026/renderer/chat-store-refactor-summary.md)
 
 ### Telegram
