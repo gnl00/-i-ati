@@ -115,6 +115,22 @@ describe('useWelcomeEmotionState', () => {
     expect(getEmotionStateMock).toHaveBeenCalledTimes(1)
   })
 
+  it('renders the complete Welcome greeting immediately with reduced motion', async () => {
+    getEmotionStateMock.mockResolvedValue(undefined)
+    const matchMedia = vi.spyOn(window, 'matchMedia').mockReturnValue({ matches: true } as MediaQueryList)
+
+    try {
+      await act(async () => root.render(<SmartWelcomeEntrance />))
+
+      const heading = container.querySelector('h1')
+      const suffix = heading?.querySelector('span[aria-hidden="true"]')
+      expect(suffix?.textContent).toMatch(/^, good (morning|afternoon|evening|night)\.$/)
+      expect(heading?.querySelector('.welcome-v2-caret')).toBeNull()
+    } finally {
+      matchMedia.mockRestore()
+    }
+  })
+
   it('falls back for unsupported labels', async () => {
     getEmotionStateMock.mockResolvedValue({
       current: {

@@ -10,10 +10,7 @@
   height: 100%;
   isolation: isolate;
   container-type: inline-size;
-  transition:
-    opacity 220ms var(--welcome-v2-ease),
-    filter 220ms var(--welcome-v2-ease),
-    transform 220ms var(--welcome-v2-ease);
+  transition: opacity 220ms var(--welcome-v2-ease);
 }
 
 .dark .welcome-v2-stage {
@@ -115,52 +112,28 @@
   opacity: 0.42;
 }
 
-.welcome-v2-shell {
-  transition:
-    opacity 360ms var(--welcome-v2-ease),
-    filter 360ms var(--welcome-v2-ease),
-    transform 360ms var(--welcome-v2-ease);
-}
-
 .welcome-v2-top,
-.welcome-v2-middle,
-.welcome-v2-bottom {
-  animation: welcome-v2-rise 560ms var(--welcome-v2-ease) both;
-}
-
 .welcome-v2-middle {
-  animation-delay: 70ms;
-}
-
-.welcome-v2-bottom {
-  animation-delay: 120ms;
+  transform: translateY(0);
 }
 
 .welcome-v2-exit {
   pointer-events: none;
   opacity: 0;
-  filter: blur(4px);
-  transform: scale(0.986);
 }
 
-.welcome-v2-composer-focused .welcome-v2-shell {
-  transform: translateY(-4px) scale(0.985);
+.welcome-v2-greeting,
+.welcome-v2-deck {
+  transform: translateY(0);
+  transition:
+    opacity 360ms var(--welcome-v2-ease),
+    transform 360ms var(--welcome-v2-ease);
 }
 
-.welcome-v2-composer-focused .welcome-v2-top {
-  opacity: 0.76;
-  filter: blur(0);
-  transform: translateY(-5px) scale(0.985);
-}
-
+.welcome-v2-composer-focused .welcome-v2-greeting,
 .welcome-v2-composer-focused .welcome-v2-deck {
-  opacity: 0.6;
-  filter: blur(0);
-  transform: translateY(-5px) scale(0.965);
-}
-
-.welcome-v2-composer-focused .welcome-v2-bottom {
-  transform: translateY(-6px);
+  opacity: 0.84;
+  transform: translateY(-4px);
 }
 
 .welcome-v2-caret {
@@ -170,7 +143,6 @@
   margin-left: 0.08em;
   border-radius: 999px;
   background: color-mix(in srgb, hsl(var(--foreground)) 48%, transparent);
-  animation: welcome-v2-caret 980ms steps(2, start) infinite;
   transform: translateY(0.08em);
 }
 
@@ -214,12 +186,8 @@
   width: clamp(86px, 11cqi, 124px);
   height: clamp(86px, 11cqi, 124px);
   opacity: 0.82;
-  filter: saturate(0.95);
   transform: rotate(3deg) scale(0.96);
-  transition:
-    opacity 380ms var(--welcome-v2-ease),
-    filter 380ms var(--welcome-v2-ease),
-    transform 380ms var(--welcome-v2-ease);
+  transition: opacity 380ms var(--welcome-v2-ease);
 }
 
 .welcome-v2-top .welcome-v2-emotion {
@@ -254,12 +222,6 @@
 
 .welcome-v2-emotion-active {
   opacity: 1;
-  filter: saturate(1.05);
-  transform: translateY(-5px) rotate(0deg) scale(1.03);
-}
-
-.welcome-v2-top .welcome-v2-emotion-active {
-  transform: translateY(-42%) rotate(0deg) scale(1.03);
 }
 
 .welcome-v2-emotion-asset {
@@ -281,10 +243,6 @@
   --welcome-v2-pointer-y: 0;
   margin-top: clamp(12px, 1.8vh, 22px);
   z-index: 2;
-  transition:
-    opacity 360ms var(--welcome-v2-ease),
-    filter 360ms var(--welcome-v2-ease),
-    transform 360ms var(--welcome-v2-ease);
 }
 
 .welcome-v2-deck-card-primary {
@@ -392,8 +350,6 @@
       color-mix(in srgb, hsl(var(--card)) 62%, transparent)
     );
   backdrop-filter: blur(12px);
-  animation: welcome-v2-message-enter 500ms var(--welcome-v2-ease) both;
-  animation-delay: calc(var(--welcome-v2-card-index) * 70ms);
 }
 
 .dark .welcome-v2-message {
@@ -405,8 +361,6 @@
 
 .welcome-v2-deck-card {
   opacity: var(--welcome-v2-card-opacity);
-  animation: welcome-v2-deck-card-enter 500ms var(--welcome-v2-ease) both;
-  animation-delay: calc(var(--welcome-v2-card-index) * 70ms);
 }
 
 .welcome-v2-message::before {
@@ -503,6 +457,31 @@
   }
 }
 
+@media (prefers-reduced-motion: no-preference) {
+  .welcome-v2-top,
+  .welcome-v2-middle {
+    animation: welcome-v2-rise 560ms var(--welcome-v2-ease) backwards;
+  }
+
+  .welcome-v2-middle {
+    animation-delay: 70ms;
+  }
+
+  .welcome-v2-caret {
+    animation: welcome-v2-caret 980ms steps(2, start);
+  }
+
+  .welcome-v2-deck-card {
+    animation: welcome-v2-deck-card-enter 500ms var(--welcome-v2-ease) backwards;
+    animation-delay: calc(var(--welcome-v2-card-index) * 70ms);
+  }
+
+  .welcome-v2-message {
+    animation: welcome-v2-message-enter 500ms var(--welcome-v2-ease) backwards;
+    animation-delay: calc(var(--welcome-v2-card-index) * 70ms);
+  }
+}
+
 @container (max-width: 620px) {
   .welcome-v2-shell {
     padding-inline: 18px;
@@ -534,10 +513,6 @@
     width: 86px;
     height: 86px;
     transform: translateX(50%) rotate(2deg) scale(0.92);
-  }
-
-  .welcome-v2-emotion-active {
-    transform: translateX(50%) translateY(-4px) rotate(0deg) scale(0.98);
   }
 
   .welcome-v2-deck {
@@ -580,21 +555,26 @@
 
 @media (prefers-reduced-motion: reduce) {
   .welcome-v2-stage,
-  .welcome-v2-shell,
-  .welcome-v2-top,
-  .welcome-v2-middle,
-  .welcome-v2-bottom,
-  .welcome-v2-caret,
+  .welcome-v2-greeting,
   .welcome-v2-emotion,
   .welcome-v2-deck,
   .welcome-v2-deck-card,
   .welcome-v2-message,
   .welcome-v2-message-action {
-    animation: none;
-    transition-duration: 0.01ms;
+    transition: none;
+  }
+
+  .welcome-v2-composer-focused .welcome-v2-greeting,
+  .welcome-v2-composer-focused .welcome-v2-deck {
+    transform: translateY(0);
   }
 
   .welcome-v2-deck-card-active .welcome-v2-message {
     transform: none;
+  }
+
+  .welcome-v2-deck-card {
+    --welcome-v2-pointer-x: 0;
+    --welcome-v2-pointer-y: 0;
   }
 }

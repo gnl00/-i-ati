@@ -1,21 +1,16 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { ArrowRight } from 'lucide-react'
 import { getEmotionAssetUrl } from '@renderer/shared/assets/emotions/emotionAssetUrls'
 import { cn } from '@renderer/shared/lib/utils'
 import { getActiveSmartMessages } from '@renderer/infrastructure/persistence/SmartMessageRepository'
 import { useAppConfigStore } from '@renderer/infrastructure/config/appConfig'
 import { pickEmotionEmoji } from '@shared/emotion/emotionAssetCatalog'
-import {
-  getMsUntilNextSmartGreetingRefresh,
-  pickSmartGreeting,
-  type TimeOfDay
-} from './smartGreeting'
+import { getMsUntilNextSmartGreetingRefresh, pickSmartGreeting } from './smartGreeting'
 import { useWelcomeEmotionState, WELCOME_EMOTION_FALLBACK } from './useWelcomeEmotionState'
 import './SmartWelcomeEntrance.css'
 
-const CONFIG = {
-  TYPEWRITER_SPEED: 56
-} as const
+const TYPEWRITER_INTERVAL_MS = 56
+const REDUCED_MOTION_QUERY = '(prefers-reduced-motion: reduce)'
 
 type MessageTone = 'primary' | 'secondary' | 'tertiary'
 
@@ -34,9 +29,7 @@ interface SmartStackMessage {
   actionPrompt: string
 }
 
-interface GreetingProps {
-  typedText: string
-  subtitleText: string
+interface EditableUserNameProps {
   username: string
   usernameDraft: string
   isEditingUserName: boolean
@@ -111,7 +104,7 @@ const getPointerActiveIndex = (
   return 2
 }
 
-const EditableUserName: React.FC<GreetingProps> = ({
+const EditableUserName: React.FC<EditableUserNameProps> = ({
   username,
   usernameDraft,
   isEditingUserName,
@@ -164,21 +157,122 @@ const EditableUserName: React.FC<GreetingProps> = ({
   )
 }
 
-const Greeting: React.FC<GreetingProps> = (props) => (
-  <header className="welcome-v2-greeting grid gap-3 text-left">
-    <p className="m-0 text-[11px] font-semibold uppercase tracking-[0.22em] text-muted-foreground/64">
-      @i workbench
-    </p>
-    <h1 className="m-0 min-h-[1.16em] max-w-[780px] text-[clamp(34px,5.6cqi,62px)] font-semibold leading-[0.98] tracking-[-0.055em] text-foreground">
-      <EditableUserName {...props} />
-      <span>{props.typedText}</span>
-      <span className="welcome-v2-caret" aria-hidden="true" />
-    </h1>
-    <p className="m-0 max-w-[520px] text-[clamp(14px,1.65cqi,17px)] font-medium leading-6 text-muted-foreground/78">
-      {props.subtitleText}
-    </p>
-  </header>
-)
+const GreetingSuffix: React.FC<{ text: string; isExiting: boolean }> = ({ text, isExiting }) => {
+  const [typedText, setTypedText] = useState(() =>
+    typeof window !== 'undefined' && window.matchMedia?.(REDUCED_MOTION_QUERY).matches ? text : ''
+  )
+
+  useEffect(() => {
+    if (isExiting) return
+
+    const motionPreference = window.matchMedia?.(REDUCED_MOTION_QUERY)
+    if (motionPreference?.matches) {
+      setTypedText(text)
+      return
+    }
+
+    let length = 0
+    const interval = window.setInterval(() => {
+      length += 1
+      setTypedText(text.slice(0, length))
+      if (length === text.length) window.clearInterval(interval)
+    }, TYPEWRITER_INTERVAL_MS)
+
+    const handleMotionChange = (event: MediaQueryListEvent): void => {
+      if (!event.matches) return
+      window.clearInterval(interval)
+      setTypedText(text)
+    }
+
+    motionPreference?.addEventListener('change', handleMotionChange)
+    return (): void => {
+      window.clearInterval(interval)
+      motionPreference?.removeEventListener('change', handleMotionChange)
+    }
+  }, [isExiting, text])
+
+  return (
+    <>
+      <span className="sr-only">{text}</span>
+      <span aria-hidden="true">{typedText}</span>
+      {typedText !== text && !isExiting && <span className="welcome-v2-caret" aria-hidden="true" />}
+    </>
+  )
+}
+
+const Greeting: React.FC<{ isExiting: boolean }> = ({ isExiting }) => {
+  const [{ timeOfDay, subtitleText }, setGreeting] = useState(pickSmartGreeting)
+  const [username, setUsername] = useState(getStoredUserName)
+  const [usernameDraft, setUsernameDraft] = useState(username)
+  const [isEditingUserName, setIsEditingUserName] = useState(false)
+
+  useEffect(() => {
+    let refreshTimer: number
+
+    const refreshAndSchedule = (): void => {
+      setGreeting(pickSmartGreeting())
+      window.clearTimeout(refreshTimer)
+      scheduleNextRefresh()
+    }
+
+    const scheduleNextRefresh = (): void => {
+      refreshTimer = window.setTimeout(refreshAndSchedule, getMsUntilNextSmartGreetingRefresh())
+    }
+
+    const handleVisibilityChange = (): void => {
+      if (document.visibilityState === 'visible') refreshAndSchedule()
+    }
+
+    scheduleNextRefresh()
+    window.addEventListener('focus', refreshAndSchedule)
+    document.addEventListener('visibilitychange', handleVisibilityChange)
+
+    return (): void => {
+      window.clearTimeout(refreshTimer)
+      window.removeEventListener('focus', refreshAndSchedule)
+      document.removeEventListener('visibilitychange', handleVisibilityChange)
+    }
+  }, [])
+
+  const saveUserName = (): void => {
+    const next = usernameDraft.trim()
+    setUsername(next)
+    if (next) {
+      window.localStorage.setItem('username', next)
+    } else {
+      window.localStorage.removeItem('username')
+    }
+    setIsEditingUserName(false)
+  }
+
+  const cancelEditingUserName = (): void => {
+    setUsernameDraft(username)
+    setIsEditingUserName(false)
+  }
+
+  return (
+    <header className="welcome-v2-greeting grid gap-3 text-left">
+      <p className="m-0 text-[11px] font-semibold uppercase tracking-[0.22em] text-muted-foreground/64">
+        @i workbench
+      </p>
+      <h1 className="m-0 min-h-[1.16em] max-w-[780px] text-[clamp(34px,5.6cqi,62px)] font-semibold leading-[0.98] tracking-[-0.055em] text-foreground">
+        <EditableUserName
+          username={username}
+          usernameDraft={usernameDraft}
+          isEditingUserName={isEditingUserName}
+          onStartEditing={() => setIsEditingUserName(true)}
+          onChangeDraft={setUsernameDraft}
+          onSave={saveUserName}
+          onCancel={cancelEditingUserName}
+        />
+        <GreetingSuffix key={timeOfDay} text={`, good ${timeOfDay}.`} isExiting={isExiting} />
+      </h1>
+      <p className="m-0 max-w-[520px] text-[clamp(14px,1.65cqi,17px)] font-medium leading-6 text-muted-foreground/78">
+        {subtitleText}
+      </p>
+    </header>
+  )
+}
 
 const EmotionBadge: React.FC<{ active: boolean }> = ({ active }) => {
   const emotionAssetPack = useAppConfigStore(state => state.appConfig.emotion?.assetPack || 'default')
@@ -317,7 +411,7 @@ const MessageDeck: React.FC<MessageDeckProps> = ({
 
     window.addEventListener('resize', refreshDeckRect)
 
-    return () => {
+    return (): void => {
       window.removeEventListener('resize', refreshDeckRect)
       if (pointerFrameRef.current !== null) {
         window.cancelAnimationFrame(pointerFrameRef.current)
@@ -378,81 +472,7 @@ const SmartWelcomeEntrance: React.FC<SmartWelcomeEntranceProps> = ({
   composer,
   onSuggestionClick
 }) => {
-  const [typedText, setTypedText] = useState('')
-  const [subtitleText, setSubtitleText] = useState("Let's start with one sharp priority.")
-  const [timeOfDay, setTimeOfDay] = useState<TimeOfDay>('morning')
-  const [username, setUsername] = useState('')
-  const [usernameDraft, setUsernameDraft] = useState('')
-  const [isEditingUserName, setIsEditingUserName] = useState(false)
   const [smartMessages, setSmartMessages] = useState<SmartStackMessage[]>(FALLBACK_MESSAGES)
-
-  useEffect(() => {
-    const saved = getStoredUserName()
-    setUsername(saved)
-    setUsernameDraft(saved)
-  }, [])
-
-  useEffect(() => {
-    let refreshTimer: number | null = null
-
-    const refreshGreeting = () => {
-      const nextGreeting = pickSmartGreeting()
-      setTimeOfDay(nextGreeting.timeOfDay)
-      setSubtitleText(nextGreeting.subtitleText)
-    }
-
-    const clearRefreshTimer = () => {
-      if (refreshTimer === null) return
-      window.clearTimeout(refreshTimer)
-      refreshTimer = null
-    }
-
-    const scheduleNextRefresh = () => {
-      clearRefreshTimer()
-      refreshTimer = window.setTimeout(() => {
-        refreshGreeting()
-        scheduleNextRefresh()
-      }, getMsUntilNextSmartGreetingRefresh())
-    }
-
-    const refreshAndSchedule = () => {
-      refreshGreeting()
-      scheduleNextRefresh()
-    }
-
-    const handleVisibilityChange = () => {
-      if (document.visibilityState === 'visible') {
-        refreshAndSchedule()
-      }
-    }
-
-    refreshAndSchedule()
-    window.addEventListener('focus', refreshAndSchedule)
-    document.addEventListener('visibilitychange', handleVisibilityChange)
-
-    return () => {
-      clearRefreshTimer()
-      window.removeEventListener('focus', refreshAndSchedule)
-      document.removeEventListener('visibilitychange', handleVisibilityChange)
-    }
-  }, [])
-
-  useEffect(() => {
-    if (isExiting) return
-
-    const suffixText = `, good ${timeOfDay}.`
-    let index = 0
-    const typeInterval = window.setInterval(() => {
-      if (index <= suffixText.length) {
-        setTypedText(suffixText.slice(0, index))
-        index += 1
-        return
-      }
-      window.clearInterval(typeInterval)
-    }, CONFIG.TYPEWRITER_SPEED)
-
-    return () => window.clearInterval(typeInterval)
-  }, [timeOfDay, isExiting])
 
   useEffect(() => {
     let cancelled = false
@@ -473,32 +493,12 @@ const SmartWelcomeEntrance: React.FC<SmartWelcomeEntranceProps> = ({
         }
       })
 
-    return () => {
+    return (): void => {
       cancelled = true
     }
   }, [])
 
-  const stackMessages = useMemo(() => smartMessages, [smartMessages])
-
-  const saveUserName = () => {
-    const next = usernameDraft.trim()
-    setUsername(next)
-    if (typeof window !== 'undefined') {
-      if (next) {
-        window.localStorage.setItem('username', next)
-      } else {
-        window.localStorage.removeItem('username')
-      }
-    }
-    setIsEditingUserName(false)
-  }
-
-  const cancelEditingUserName = () => {
-    setUsernameDraft(username)
-    setIsEditingUserName(false)
-  }
-
-  const handleMessageSelect = (message: SmartStackMessage) => {
+  const handleMessageSelect = (message: SmartStackMessage): void => {
     onSuggestionClick?.(message.actionPrompt)
   }
 
@@ -514,28 +514,18 @@ const SmartWelcomeEntrance: React.FC<SmartWelcomeEntranceProps> = ({
       <div className="welcome-v2-bg" aria-hidden="true" />
       <div className="welcome-v2-shell relative z-1 mx-auto flex h-full min-h-0 w-[min(940px,100%)] flex-col px-[clamp(20px,5vw,72px)] pb-[clamp(20px,4vh,46px)] pt-(--welcome-v2-safe-top)">
         <div className="welcome-v2-top relative flex shrink-0 basis-[clamp(134px,20vh,198px)] items-end">
-          <Greeting
-            typedText={typedText}
-            subtitleText={subtitleText}
-            username={username}
-            usernameDraft={usernameDraft}
-            isEditingUserName={isEditingUserName}
-            onStartEditing={() => setIsEditingUserName(true)}
-            onChangeDraft={setUsernameDraft}
-            onSave={saveUserName}
-            onCancel={cancelEditingUserName}
-          />
+          <Greeting isExiting={isExiting} />
           <EmotionBadge active={isComposerFocused} />
         </div>
 
         <div className="welcome-v2-middle relative grid min-h-0 flex-1 place-items-center py-[clamp(8px,2vh,22px)]">
           <MessageDeck
-            messages={stackMessages}
+            messages={smartMessages}
             onSelect={handleMessageSelect}
           />
         </div>
 
-        <div className="welcome-v2-bottom relative z-10 grid shrink-0 basis-[clamp(112px,18vh,166px)] items-end justify-items-center">
+        <div className="welcome-v2-bottom relative z-10 flex min-h-0 shrink-0 basis-[clamp(112px,18vh,166px)] items-end justify-center">
           {composer}
         </div>
       </div>

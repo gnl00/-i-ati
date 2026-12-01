@@ -1,6 +1,7 @@
 import React from 'react'
 import { Textarea } from '@renderer/shared/components/ui/textarea'
 import { cn } from '@renderer/shared/lib/utils'
+import { WelcomePromptMotion } from './WelcomePromptMotion'
 import './SharedPromptSurface.css'
 
 interface SharedPromptSurfaceProps {
@@ -67,6 +68,9 @@ const SharedPromptSurface = React.forwardRef<HTMLTextAreaElement, SharedPromptSu
   onDragOver,
   onDrop
 }, ref) => {
+  const welcomeMotionRef = React.useRef<WelcomePromptMotion>(null)
+  const textRegionRef = React.useRef<HTMLDivElement>(null)
+
   return (
     <div
       ref={surfaceRef}
@@ -80,6 +84,10 @@ const SharedPromptSurface = React.forwardRef<HTMLTextAreaElement, SharedPromptSu
         className
       )}
     >
+      {variant === 'welcome' && (
+        <WelcomePromptMotion ref={welcomeMotionRef} expanded={expanded} textRegionRef={textRegionRef} />
+      )}
+
       <div className="shared-prompt-top-accessory min-w-0 overflow-hidden">
         {topAccessory}
       </div>
@@ -102,7 +110,7 @@ const SharedPromptSurface = React.forwardRef<HTMLTextAreaElement, SharedPromptSu
 
         {dropIndicator}
 
-        <div className="shared-prompt-text-region relative">
+        <div ref={textRegionRef} className="shared-prompt-text-region relative">
           <Textarea
             ref={ref}
             className={cn(
@@ -116,9 +124,15 @@ const SharedPromptSurface = React.forwardRef<HTMLTextAreaElement, SharedPromptSu
             placeholder={placeholder}
             value={value}
             disabled={disabled}
-            onChange={onChange}
+            onChange={event => {
+              if (event.target.value.startsWith('/')) welcomeMotionRef.current?.settle()
+              onChange(event)
+            }}
             onKeyDown={onKeyDown}
-            onCompositionStart={onCompositionStart}
+            onCompositionStart={event => {
+              welcomeMotionRef.current?.settle()
+              onCompositionStart?.(event)
+            }}
             onCompositionEnd={onCompositionEnd}
             onPaste={onPaste}
             onBlur={onBlur}
@@ -134,6 +148,7 @@ const SharedPromptSurface = React.forwardRef<HTMLTextAreaElement, SharedPromptSu
 
       <div
         className="shared-prompt-actions min-h-0 overflow-hidden"
+        onFocusCapture={() => welcomeMotionRef.current?.settle()}
         onClick={event => event.stopPropagation()}
       >
         <div className="shared-prompt-baseline grid min-h-10 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 px-2.5 pb-2 pt-1">

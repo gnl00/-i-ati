@@ -41,6 +41,47 @@ describe('SharedPromptSurface text entry', () => {
     expect(container.querySelector('textarea')?.value).toBe('Draft');
   });
 
+  it('reverses the Welcome shell from its displayed bounds and preserves the editor', async () => {
+    const render = async (expanded: boolean): Promise<void> => {
+      await act(async () => root.render(
+        <SharedPromptSurface expanded={expanded} value="Draft" onChange={() => {}} />
+      ));
+    };
+
+    await render(false);
+    const shell = container.querySelector<HTMLDivElement>('.shared-prompt-welcome-shell')!;
+    const surface = shell.parentElement!;
+    const text = container.querySelector<HTMLDivElement>('.shared-prompt-text-region')!;
+    const textarea = text.querySelector('textarea')!;
+    textarea.focus();
+    textarea.setSelectionRange(2, 4);
+
+    const collapsed = new DOMRect(286, 811, 298, 46);
+    const expanded = new DOMRect(125, 716, 620, 141);
+    const currentLayout = (): DOMRect => surface.dataset.expanded === 'true' ? expanded : collapsed;
+    let visualRect: DOMRect | undefined;
+    vi.spyOn(shell, 'getBoundingClientRect').mockImplementation(() => visualRect ?? currentLayout());
+    vi.spyOn(shell, 'offsetWidth', 'get').mockImplementation(() => currentLayout().width);
+    vi.spyOn(shell, 'offsetHeight', 'get').mockImplementation(() => currentLayout().height);
+    const cancel = vi.fn((): void => { visualRect = undefined; });
+    const animate = vi.fn<(frames: Keyframe[]) => Animation>(() => ({ cancel } as unknown as Animation));
+    Object.defineProperty(shell, 'animate', { value: animate });
+    Object.defineProperty(text, 'animate', { value: (): Animation => ({ cancel: vi.fn() } as unknown as Animation) });
+
+    await render(true);
+    expect(animate.mock.calls[0][0][0].transform).toMatch(/^translate\(161px, 95px\) scale/);
+    visualRect = new DOMRect(179, 754, 512, 103);
+    await render(false);
+    expect(animate.mock.calls[1][0][0].transform).toMatch(/^translate\(-107px, -57px\) scale/);
+    expect(cancel).toHaveBeenCalledTimes(1);
+
+    window.dispatchEvent(new Event('resize'));
+    expect(cancel).toHaveBeenCalledTimes(2);
+    expect(surface.hasAttribute('data-welcome-morphing')).toBe(false);
+    expect(document.activeElement).toBe(textarea);
+    expect([textarea.selectionStart, textarea.selectionEnd]).toEqual([2, 4]);
+  });
+
   it.each(['chat', 'welcome'] as const)(
     'keeps %s text entry and native placeholder intact when attachments change',
     async (variant) => {

@@ -2,7 +2,7 @@
 
 ## 目标
 
-`SmartWelcomeEntrance` 把欢迎页从卡片列表改成一个有空间深度的消息入口。它表达的是一个主推荐和两个潜在推荐，通过层级、错位、透明度、模糊和轻微浮动让用户理解下面还有可选内容。
+`SmartWelcomeEntrance` 把欢迎页从卡片列表改成一个有空间深度的消息入口。主推荐与两个潜在推荐通过层级、错位、透明度和模糊区分。
 
 入口保持克制：页面负责给出一个明确行动建议，点击后把可执行 prompt 回填到 ChatInput，用户可以继续编辑再发送。
 
@@ -10,10 +10,11 @@
 
 ```text
 SmartWelcomeEntrance
-├── SmartGreetingHero
-├── SmartMessageStack
-│   └── SmartMessageLayer × 3
-└── SmartFooterHint
+├── Greeting
+├── EmotionBadge
+├── MessageDeck
+│   └── MessageDeckCard × 3
+└── Composer slot
 ```
 
 相关文件：
@@ -61,7 +62,7 @@ hover/focus 时同步写入 `hoverIndex` 和 `activeIndex`。点击后 ChatInput
 
 暗色模式采用应用级 graphite 语义材质：页面沿用 `--app-canvas`，推荐卡片使用 `--app-surface-raised`，交互态使用 `--app-surface-hover`，边界与文字分别使用 `--app-border-*` 和 `--app-text-*`。卡片之间继续通过 opacity、scale 与错位建立深度，材质本身保持低彩度、低反差。
 
-底部 Welcome composer 与卡片共享同一套语义层级。折叠态使用半透明 surface，展开态提升到 raised；展开聚焦保留原有 opacity 和 scale，同时把背景内容 blur 收敛到 0，避免暗色界面出现浑浊光晕。Chat composer 继续使用 `--chat-*` 别名，这些别名与应用级 token 保持一致。
+底部 Welcome composer 使用独立磨砂外壳。聚焦时，问候和推荐卡片轻微上移、淡化，表情只改变透明度。输入框以底部中心为锚点开合，焦点反馈不改变该锚点的尺寸或比例。
 
 默认层级由 `depth` 计算生成。第一层作为基准，后续层按 index 推导 offset、scale、opacity、blur 和 z-index。
 
@@ -92,19 +93,9 @@ const offsetZ = 90 - depth * 46
 
 ## 动效
 
-动效只服务三个目标：
+问候和推荐区各自负责入场，正文聚焦后的背景反馈作用于内部元素。欢迎语逐字显示时只更新问候后缀，完成后移除闪烁光标。输入框首帧可编辑，开合时真实输入布局一次落位，只有磨砂外壳改变尺寸，正文和自绘光标做位置补偿。遇到快速反向，动画从当前显示的边界接续。
 
-1. 进入时建立页面层次。
-2. idle 时保留轻微呼吸感。
-3. hover/focus 时强调当前可操作 message。
-
-三层 bubble 都有浮动，幅度按深度递减：
-
-- top：`-3px`
-- mid：`-2px`
-- bottom：`-1.5px`
-
-CSS 提供 `prefers-reduced-motion` 分支，关闭入口和浮动动画，并缩短 transition。
+减少动态效果时立即展示完整欢迎语与输入框终态，推荐区保留当前可交互状态。
 
 ## ChatInput 回填链路
 

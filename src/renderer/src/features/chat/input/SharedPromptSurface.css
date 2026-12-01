@@ -1,42 +1,75 @@
 .shared-prompt-welcome-frame {
-  --shared-prompt-ease: cubic-bezier(0.16, 1, 0.3, 1);
   position: relative;
   z-index: 80;
   display: flex;
-  width: min(330px, 62vw);
-  height: auto;
-  margin-inline: auto;
+  width: min(297px, 55.8vw, 100%);
   flex-direction: column;
-  justify-content: flex-end;
-  transform: translateY(0) scale(0.9);
-  transform-origin: center top;
-  transition:
-    opacity 260ms var(--shared-prompt-ease),
-    transform 420ms var(--shared-prompt-ease),
-    width 540ms var(--shared-prompt-ease),
-    filter 360ms var(--shared-prompt-ease);
+  margin-inline: auto;
 }
 
 .shared-prompt-welcome-frame[data-expanded='true'] {
-  width: min(620px, 84vw);
-  transform: translateY(-6px) scale(1);
+  width: min(620px, 84vw, 100%);
 }
 
 .shared-prompt-surface {
   --shared-prompt-ease: cubic-bezier(0.16, 1, 0.3, 1);
   --shared-prompt-surface: color-mix(in srgb, hsl(var(--card)) 75%, transparent);
-  --shared-prompt-surface-focus: color-mix(in srgb, hsl(var(--card)) 75%, transparent);
   --shared-prompt-border: color-mix(in srgb, hsl(var(--border)) 44%, transparent);
-  display: grid;
-  grid-template-rows: 0 48px 0fr;
-  width: 100%;
-  border: 1px solid var(--shared-prompt-border);
-  border-radius: 999px;
-  background: var(--shared-prompt-surface);
-  box-shadow:
+  --shared-prompt-shadow:
     0 8px 24px color-mix(in srgb, hsl(var(--foreground)) 5%, transparent),
     inset 0 1px 0 color-mix(in srgb, white 25%, transparent);
+  display: grid;
+  grid-template-rows: 0 44px 0fr;
+  width: 100%;
+  border: 1px solid transparent;
+  border-radius: 23px;
+}
+
+.shared-prompt-surface[data-expanded='true'] {
+  --shared-prompt-border: color-mix(in srgb, hsl(var(--border)) 58%, hsl(var(--foreground)) 8%);
+  grid-template-rows: 0 auto 42px;
+  border-radius: 24px;
+}
+
+.shared-prompt-welcome-shell {
+  position: absolute;
+  inset: -1px;
+  pointer-events: none;
+  border-radius: inherit;
+  transform-origin: top left;
+}
+
+.shared-prompt-surface[data-variant='welcome'],
+.shared-prompt-surface[data-welcome-morphing] .shared-prompt-body {
+  overflow: visible;
+}
+
+:is(.shared-prompt-welcome-shell, .shared-prompt-surface[data-variant='chat']) {
+  border: 1px solid var(--shared-prompt-border);
+  background: var(--shared-prompt-surface);
+  box-shadow: var(--shared-prompt-shadow);
   backdrop-filter: blur(20px);
+}
+
+.dark .shared-prompt-surface[data-variant='welcome'] {
+  --shared-prompt-border: var(--app-border-standard);
+  --shared-prompt-surface: color-mix(in oklab, var(--app-surface-raised) 80%, transparent);
+  --shared-prompt-shadow:
+    0 1px 0 rgb(255 255 255 / 0.025) inset,
+    0 8px 24px rgb(0 0 0 / 0.08);
+}
+
+.dark .shared-prompt-surface[data-variant='welcome'][data-expanded='true'] {
+  --shared-prompt-shadow:
+    0 1px 0 rgb(255 255 255 / 0.03) inset,
+    0 8px 24px rgb(0 0 0 / 0.08);
+}
+
+.shared-prompt-surface[data-variant='chat'] {
+  height: auto;
+  min-height: 0;
+  grid-template-rows: 0 auto 44px;
+  border-radius: 24px;
   transition:
     grid-template-rows 360ms var(--shared-prompt-ease),
     border-color 260ms var(--shared-prompt-ease),
@@ -45,63 +78,22 @@
     box-shadow 320ms var(--shared-prompt-ease);
 }
 
-.shared-prompt-surface[data-expanded='true'] {
-  grid-template-rows: 0 auto 42px;
-  border-color: color-mix(in srgb, hsl(var(--border)) 58%, hsl(var(--foreground)) 8%);
-  border-radius: 24px;
-  background: var(--shared-prompt-surface-focus);
-  box-shadow:
-    0 8px 24px color-mix(in srgb, hsl(var(--foreground)) 5%, transparent),
-    inset 0 1px 0 color-mix(in srgb, white 25%, transparent);
-}
-
-.dark .shared-prompt-surface:not([data-variant='chat']) {
-  --shared-prompt-border: var(--app-border-standard);
-  --shared-prompt-surface: color-mix(in oklab, var(--app-surface-raised) 80%, transparent);
-  --shared-prompt-surface-focus: color-mix(in oklab, var(--app-surface-raised) 80%, transparent);
-  background: var(--shared-prompt-surface);
-  box-shadow:
-    0 1px 0 rgb(255 255 255 / 0.025) inset,
-    0 8px 24px rgb(0 0 0 / 0.08);
-  backdrop-filter: blur(20px);
-}
-
-.dark .shared-prompt-surface:not([data-variant='chat'])[data-expanded='true'] {
-  border-color: var(--app-border-standard);
-  background: var(--shared-prompt-surface-focus);
-  box-shadow:
-    0 1px 0 rgb(255 255 255 / 0.03) inset,
-    0 8px 24px rgb(0 0 0 / 0.08);
-  backdrop-filter: blur(20px);
-}
-
-.shared-prompt-surface[data-variant='chat'] {
-  height: auto;
-  min-height: 0;
-  grid-template-rows: 0 auto 44px;
-  border-radius: 24px;
-  background: var(--shared-prompt-surface);
-  box-shadow:
-    0 8px 24px color-mix(in srgb, hsl(var(--foreground)) 5%, transparent),
-    inset 0 1px 0 color-mix(in srgb, white 25%, transparent);
-}
-
 .dark .shared-prompt-surface[data-variant='chat'] {
   --shared-prompt-border: var(--chat-border-standard);
-  background: color-mix(in oklab, var(--chat-surface-raised) 80%, transparent);
-  box-shadow:
+  --shared-prompt-surface: color-mix(in oklab, var(--chat-surface-raised) 80%, transparent);
+  --shared-prompt-shadow:
     0 1px 0 rgb(255 255 255 / 0.025) inset,
     0 8px 24px rgb(0 0 0 / 0.08);
-  backdrop-filter: blur(20px);
 }
 
 .shared-prompt-surface[data-variant='chat'][data-expanded='true'] {
   grid-template-rows: 0 auto 44px;
+  border-color: color-mix(in srgb, hsl(var(--border)) 58%, hsl(var(--foreground)) 8%);
   border-radius: 24px;
 }
 
 .shared-prompt-surface[data-has-top-accessory='true'] {
-  grid-template-rows: 32px 48px 0fr;
+  grid-template-rows: 32px 44px 0fr;
 }
 
 .shared-prompt-surface[data-expanded='true'][data-has-top-accessory='true'] {
@@ -117,6 +109,11 @@
   position: relative;
   border-bottom: 1px solid color-mix(in srgb, hsl(var(--border)) 36%, transparent);
   background: color-mix(in srgb, hsl(var(--foreground)) 2.4%, transparent);
+}
+
+.shared-prompt-surface[data-variant='welcome'] .shared-prompt-top-accessory {
+  border-start-start-radius: inherit;
+  border-start-end-radius: inherit;
 }
 
 .dark .shared-prompt-surface:not([data-variant='chat']) .shared-prompt-top-accessory {
@@ -163,14 +160,6 @@
     opacity 260ms var(--shared-prompt-ease);
 }
 
-.shared-prompt-surface[data-expanded='true'] .shared-prompt-body {
-  border-bottom-color: color-mix(in srgb, hsl(var(--border)) 34%, transparent);
-}
-
-.dark .shared-prompt-surface:not([data-variant='chat'])[data-expanded='true'] .shared-prompt-body {
-  border-bottom-color: var(--app-border-subtle);
-}
-
 .shared-prompt-surface[data-variant='chat'] .shared-prompt-body {
   border-bottom-color: color-mix(in srgb, hsl(var(--border)) 32%, transparent);
 }
@@ -195,9 +184,10 @@
 }
 
 .shared-prompt-surface:not([data-variant='chat'])[data-expanded='false'] .shared-prompt-textarea {
-  min-height: 48px;
-  height: 48px;
-  max-height: 48px;
+  min-height: 44px;
+  height: 44px;
+  max-height: 44px;
+  padding-block: 10px;
   overflow: hidden;
 }
 
@@ -241,6 +231,40 @@
   transform: translateY(0);
 }
 
+.shared-prompt-surface[data-variant='welcome'] .shared-prompt-actions {
+  position: relative;
+  transform: none;
+  transition: none;
+}
+
+.shared-prompt-surface[data-variant='welcome'] .shared-prompt-actions::before {
+  content: '';
+  position: absolute;
+  inset-inline: 12px;
+  top: 0;
+  height: 1px;
+  pointer-events: none;
+  background: color-mix(in srgb, hsl(var(--border)) 34%, transparent);
+}
+
+.dark .shared-prompt-surface[data-variant='welcome'] .shared-prompt-actions::before {
+  background: var(--app-border-subtle);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .shared-prompt-surface[data-variant='welcome'] .shared-prompt-actions {
+    transition: opacity 160ms var(--shared-prompt-ease);
+  }
+
+  .shared-prompt-surface[data-variant='welcome'][data-expanded='true'] .shared-prompt-actions {
+    transition-delay: 150ms;
+  }
+
+  .shared-prompt-surface[data-variant='welcome'] .shared-prompt-actions:focus-within {
+    transition: none;
+  }
+}
+
 .shared-prompt-surface[data-variant='chat'] .shared-prompt-baseline {
   grid-template-columns: minmax(0, 1fr) auto;
 }
@@ -263,11 +287,19 @@
 }
 
 .shared-prompt-surface[data-dragging='true'] {
-  border-color: color-mix(in srgb, hsl(var(--ring)) 36%, hsl(var(--border)));
-  box-shadow:
+  --shared-prompt-border: color-mix(in srgb, hsl(var(--ring)) 36%, hsl(var(--border)));
+  --shared-prompt-shadow:
     0 8px 24px color-mix(in srgb, hsl(var(--foreground)) 5%, transparent),
     0 0 0 5px color-mix(in srgb, hsl(var(--ring)) 9%, transparent),
     inset 0 1px 0 color-mix(in srgb, white 25%, transparent);
+}
+
+.shared-prompt-surface[data-variant='chat'][data-dragging='true'] {
+  border-color: color-mix(in srgb, hsl(var(--ring)) 36%, hsl(var(--border)));
+}
+
+.dark .shared-prompt-surface[data-variant='welcome'][data-expanded='false'][data-dragging='true'] {
+  --shared-prompt-border: color-mix(in srgb, hsl(var(--ring)) 36%, hsl(var(--border)));
 }
 
 .shared-prompt-action-strip {
@@ -287,13 +319,11 @@
 
 @container (max-width: 560px) {
   .shared-prompt-welcome-frame {
-    width: min(320px, calc(100vw - 24px));
-    transform: translateY(0) scale(0.92);
+    width: min(294px, 100%);
   }
 
   .shared-prompt-welcome-frame[data-expanded='true'] {
-    width: min(520px, calc(100vw - 24px));
-    transform: translateY(-4px) scale(1);
+    width: min(520px, 100%);
   }
 
   .shared-prompt-surface[data-expanded='true'] {
@@ -326,7 +356,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .shared-prompt-welcome-frame,
   .shared-prompt-surface,
   .shared-prompt-body,
   .shared-prompt-actions {

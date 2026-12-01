@@ -176,6 +176,7 @@ Light 使用 `#f0f2f4` 底色和 `#343a41` 文字，Dark 使用 `#2e3135` 底色
 - Chat 与 Welcome composer 的模型入口共用名称优先和轻量档位展示规则，按内容自然取宽，最小 206px、最大 280px；模型名称使用 11px semibold，Thinking 档位使用 10px medium 次级文字与句首大写（`Extra high`），不带徽标底色。两者共用单一模型菜单入口，名称超长时截断并保留完整名称 tooltip，档位与箭头保持可见。Welcome baseline 的模型与审批组合最大 360px，模型入口填满自身 flex 槽位并允许在窄容器收缩，长名称在按钮内截断，避免溢出覆盖审批按钮；保留 baseline 材质与交互生命周期。
 - composer 底部 workspace 按钮：默认 `workspaces/<UUID>` 与 `workspaces/tmp` 显示 `tmp`，包括定时任务继承的源会话目录，自选目录显示末级目录名，未确定路径时显示 `Workspace`；已有路径的悬浮提示保留完整路径。三个按钮变体共用这一规则。
 - Welcome composer 的折叠态使用 pill 轮廓，展开后进入完整输入面板。工具栏焦点与模型、审批菜单交互保持输入面板展开；只有正文 textarea 焦点激活 Welcome 背景反馈。菜单关闭期间持续保持展开，退出动画结束并完成 trigger 焦点恢复后再释放交互保持状态；底部 action row 隔离 click，disabled Send 保留自身 hit area。
+- Welcome composer 开合时真实布局一次落位，外壳沿固定的底部中心展开或收起，使用 360ms strong ease-out。圆角随外壳变化，正文和光标只补偿位置，保留自然字号和即时编辑。操作行在最终位置短淡入。快速反向从当前视觉边界接续，调整窗口、打开 Slash 菜单、开始输入法组字或启用减少动态效果时直接落位。
 - Chat 与 Welcome composer 共用磨砂材质：浅色乳白背景约 75% 不透明，深色 graphite raised 背景约 80% 不透明，使用 `backdrop-filter: blur(20px)`、细边框与轻阴影；正文和操作控件保持清晰，Chat 消息视口延伸至窗口底部，composer 覆盖其上；消息列表底部留白随 composer 实际高度更新，滚动到底时最后一条消息完整露出，跳至最新按钮保持在 composer 上方。输入区底部 4px 留白使用 `--chat-canvas` 遮底，避免消息从窗口底边清晰露出。
 - 提交、流式输出和取消期间，composer 玻璃层及其父层保持整体 opacity 为 1，避免背景采样边界改变；运行状态通过 Stop 按钮和进度条表达，控件弱化仅作用于具体控件。
 - 单次文本粘贴达到 8,000 字符，或至少 2,000 字符且达到 100 行时，生成 `pasted-text-N.txt` 文本附件。附件在正文上方独立占位，使用现有 Chat surface、细边界与 12px 名称、10px 元数据；纯文本预览即时展开，内部最大 160px 滚动。附件区最大 240px 内部滚动，名称截断且完整名称可访问，显示 UTF-8 字节数与行数。操作为 `Paste as text`、`Download`、`Remove`，恢复正文时回到粘贴锚点与输入焦点；只含附件时允许发送。历史消息沿用同一附件展示，保留原始换行，内容以纯文本显示。
@@ -297,6 +298,8 @@ Blur 是浅色玻璃材质与特定遮罩的辅助工具。Dark Mode 主 surface
 - progress、spinner 和 shimmer 只出现在运行状态。
 
 历史会话首屏直接呈现已加载正文，保持文本与代码初始可见；Welcome 退场与消息进入动效用于新提交和实时响应。切换会话的异步加载期间保留当前内容或 Welcome，并提供轻量、非阻塞的 polite 状态反馈。历史消息壳保持连续布局，视口内及明确跳转目标的正文优先挂载。
+
+Welcome 首帧即可编辑。问候和推荐卡片在独立层入场，正文聚焦只让问候和推荐卡片轻微上移、淡化，表情只调整透明度。欢迎语逐字显示只更新问候组件，结束后移除闪烁光标。减少动态效果时完整问候与输入框直接显示。
 
 指针选择历史会话成功后，ChatWindow 正文可视容器统一执行一次 180ms 的 `opacity: 0.6 → 1` 过渡，曲线为 `cubic-bezier(0.22, 1, 0.36, 1)`。Header、composer、Artifacts 和任务浮层保持原有呈现；正文容器保持稳定挂载与尺寸。键盘/辅助技术入口和 reduced-motion 使用即时显示，流式更新、历史补载及 disclosure 展开维持既有呈现。具体生命周期见[ChatWindow 入场指南](docs/guides/development/chat-window-entrance-animation.md)。
 
