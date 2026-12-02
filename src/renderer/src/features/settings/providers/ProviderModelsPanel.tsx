@@ -714,11 +714,11 @@ export const ProviderModelsPanel: React.FC<ProviderModelsPanelProps> = ({
             placeholder="Search models..."
           />
           <Button
-            variant="ghost"
+            variant="secondary"
             size="xs"
             onClick={onOpenFetchModels}
             disabled={isFetchDisabled}
-            className="space-x-0.5 text-[11px] tracking-tight text-gray-500 dark:text-(--app-text-secondary)"
+            className="space-x-0.5 text-[11px] tracking-tight"
           >
             <i className="ri-download-cloud-line"></i>
             <span>Fetch Models</span>
