@@ -314,175 +314,167 @@ const ProviderConfigurations = ({
                 Provider Options
               </span>
             </summary>
-            <div className="space-y-3 pb-2">
-              <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-                <div className="space-y-1 min-w-0">
-                  <Label className={providerFieldLabelClassName}>Adapter</Label>
-                  <Select
-                    value={
-                      providerDefinition?.adapterPluginId ??
-                      'openai-chat-compatible-adapter'
-                    }
-                    onValueChange={(value) => {
-                      if (!providerDefinition) return
-                      onUpdateProviderDefinition(providerDefinition.id, {
-                        adapterPluginId: value
-                      })
-                    }}
-                    disabled={!providerDefinition}
+            <div className="grid grid-cols-1 gap-3 pb-2 md:grid-cols-2">
+              <div className="space-y-1 min-w-0">
+                <Label className={providerFieldLabelClassName}>Adapter</Label>
+                <Select
+                  value={
+                    providerDefinition?.adapterPluginId ??
+                    'openai-chat-compatible-adapter'
+                  }
+                  onValueChange={(value) => {
+                    if (!providerDefinition) return
+                    onUpdateProviderDefinition(providerDefinition.id, {
+                      adapterPluginId: value
+                    })
+                  }}
+                  disabled={!providerDefinition}
+                >
+                  <SelectTrigger
+                    onClick={(event) => event.stopPropagation()}
+                    onPointerDown={(event) => event.stopPropagation()}
+                    className={providerConfigSelectTriggerClassName}
                   >
-                    <SelectTrigger
-                      onClick={(event) => event.stopPropagation()}
-                      onPointerDown={(event) => event.stopPropagation()}
-                      className={providerConfigSelectTriggerClassName}
-                    >
-                      <SelectValue placeholder="Select adapter" />
-                    </SelectTrigger>
-                    <SelectContent className="bg-white/95 dark:bg-(--app-surface-raised) rounded-lg shadow-xs backdrop-blur dark:backdrop-blur-none font-medium">
-                      {adapterOptions.map((option) => (
-                        <SelectItem
-                          key={option.pluginId}
-                          value={option.pluginId}
-                          disabled={!option.enabled}
-                          className="text-[11px] tracking-tight"
-                        >
-                          {option.label}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                  {currentAdapterDisabled && (
-                    <p className="rounded-md bg-amber-50/80 px-2 py-1 text-[10.5px] font-medium leading-snug text-amber-700 ring-1 ring-inset ring-amber-200/80 dark:bg-amber-950/20 dark:text-amber-300 dark:ring-amber-900/60">
-                      Adapter plugin is disabled. Re-enable it in Plugins or
-                      choose an enabled adapter.
-                    </p>
-                  )}
-                </div>
-
-                <div className="space-y-1 min-w-0">
-                  <Label className={providerFieldLabelClassName}>
-                    Thinking Payload
-                  </Label>
-                  <Select
-                    value={selectedThinkingPayloadExtensionId}
-                    onValueChange={(value) => {
-                      if (!providerDefinition) return
-                      onUpdateProviderDefinition(providerDefinition.id, {
-                        payloadExtensions:
-                          value === NO_THINKING_PAYLOAD_EXTENSION
-                            ? undefined
-                            : {
-                                ...(providerDefinition.payloadExtensions ?? {}),
-                                thinking: value
-                              }
-                      })
-                    }}
-                    disabled={!providerDefinition}
-                  >
-                    <SelectTrigger
-                      onClick={(event) => event.stopPropagation()}
-                      onPointerDown={(event) => event.stopPropagation()}
-                      className={providerConfigSelectTriggerClassName}
-                    >
-                      <SelectValue placeholder="Select thinking payload" />
-                    </SelectTrigger>
-                    <SelectContent className="bg-white/95 dark:bg-(--app-surface-raised) rounded-lg shadow-xs backdrop-blur dark:backdrop-blur-none font-medium">
+                    <SelectValue placeholder="Select adapter" />
+                  </SelectTrigger>
+                  <SelectContent className="bg-white/95 dark:bg-(--app-surface-raised) rounded-lg shadow-xs backdrop-blur dark:backdrop-blur-none font-medium">
+                    {adapterOptions.map((option) => (
                       <SelectItem
-                        value={NO_THINKING_PAYLOAD_EXTENSION}
+                        key={option.pluginId}
+                        value={option.pluginId}
+                        disabled={!option.enabled}
                         className="text-[11px] tracking-tight"
                       >
-                        None
+                        {option.label}
                       </SelectItem>
-                      {thinkingPayloadExtensions.map((extension) => (
+                    ))}
+                  </SelectContent>
+                </Select>
+                {currentAdapterDisabled && (
+                  <p className="rounded-md bg-amber-50/80 px-2 py-1 text-[10.5px] font-medium leading-snug text-amber-700 ring-1 ring-inset ring-amber-200/80 dark:bg-amber-950/20 dark:text-amber-300 dark:ring-amber-900/60">
+                    Adapter plugin is disabled. Re-enable it in Plugins or
+                    choose an enabled adapter.
+                  </p>
+                )}
+              </div>
+
+              <div className="space-y-1 min-w-0">
+                <Label className={providerFieldLabelClassName}>
+                  Thinking Payload
+                </Label>
+                <Select
+                  value={selectedThinkingPayloadExtensionId}
+                  onValueChange={(value) => {
+                    if (!providerDefinition) return
+                    onUpdateProviderDefinition(providerDefinition.id, {
+                      payloadExtensions:
+                        value === NO_THINKING_PAYLOAD_EXTENSION
+                          ? undefined
+                          : {
+                              ...(providerDefinition.payloadExtensions ?? {}),
+                              thinking: value
+                            }
+                    })
+                  }}
+                  disabled={!providerDefinition}
+                >
+                  <SelectTrigger
+                    onClick={(event) => event.stopPropagation()}
+                    onPointerDown={(event) => event.stopPropagation()}
+                    className={providerConfigSelectTriggerClassName}
+                  >
+                    <SelectValue placeholder="Select thinking payload" />
+                  </SelectTrigger>
+                  <SelectContent className="bg-white/95 dark:bg-(--app-surface-raised) rounded-lg shadow-xs backdrop-blur dark:backdrop-blur-none font-medium">
+                    <SelectItem
+                      value={NO_THINKING_PAYLOAD_EXTENSION}
+                      className="text-[11px] tracking-tight"
+                    >
+                      None
+                    </SelectItem>
+                    {thinkingPayloadExtensions.map((extension) => (
+                      <SelectItem
+                        key={extension.id}
+                        value={extension.id}
+                        className="text-[11px] tracking-tight"
+                      >
+                        {extension.label}
+                      </SelectItem>
+                    ))}
+                    {selectedThinkingPayloadExtensionId !==
+                      NO_THINKING_PAYLOAD_EXTENSION &&
+                      !selectedThinkingPayloadExtension && (
                         <SelectItem
-                          key={extension.id}
-                          value={extension.id}
+                          value={selectedThinkingPayloadExtensionId}
                           className="text-[11px] tracking-tight"
                         >
-                          {extension.label}
+                          {selectedThinkingPayloadExtensionId}
                         </SelectItem>
-                      ))}
-                      {selectedThinkingPayloadExtensionId !==
-                        NO_THINKING_PAYLOAD_EXTENSION &&
-                        !selectedThinkingPayloadExtension && (
-                          <SelectItem
-                            value={selectedThinkingPayloadExtensionId}
-                            className="text-[11px] tracking-tight"
-                          >
-                            {selectedThinkingPayloadExtensionId}
-                          </SelectItem>
-                        )}
-                    </SelectContent>
-                  </Select>
-                </div>
+                      )}
+                  </SelectContent>
+                </Select>
               </div>
-              {/* Header actions — flat row */}
-              <div className="grid grid-cols-[max(7rem,25%)_minmax(0,1fr)] gap-x-3 divide-y divide-gray-100 dark:divide-(--app-border-subtle)">
-                <div className="col-span-2 grid grid-cols-subgrid items-center py-2">
-                  <span className="text-[10.5px] font-medium text-gray-400 dark:text-(--app-text-muted) uppercase tracking-wider">
-                    Request Payload
-                  </span>
-                  <ProviderAdvanceConfigDrawer
-                    open={payloadDrawerOpen}
-                    onOpenChange={setPayloadDrawerOpen}
-                    providerDefinition={providerDefinition}
-                    onSave={(payload) => {
-                      if (!providerDefinition) return
-                      onUpdateProviderDefinition(providerDefinition.id, {
-                        requestOverrides: payload
-                      })
-                    }}
-                    trigger={
-                      <button
-                        type="button"
-                        disabled={!providerDefinition}
-                        className={cn(
-                          settingsOutlineButtonClassName,
-                          'h-6 justify-self-start px-2'
-                        )}
-                      >
-                        <i className="ri-code-line text-[11px]" />
-                        Configure
-                      </button>
-                    }
-                  />
-                </div>
-                <div className="col-span-2 grid grid-cols-subgrid items-center py-2">
-                  <span className="text-[10.5px] font-medium text-gray-400 dark:text-(--app-text-muted) uppercase tracking-wider">
-                    Icon
-                  </span>
-                  <ProviderIconConfigDrawer
-                    open={iconDrawerOpen}
-                    onOpenChange={setIconDrawerOpen}
-                    providerDefinition={providerDefinition}
-                    onSave={(iconKey) => {
-                      if (!providerDefinition) return
-                      onUpdateProviderDefinition(providerDefinition.id, {
-                        iconKey
-                      })
-                    }}
-                    trigger={
-                      <button
-                        type="button"
-                        disabled={!providerDefinition}
-                        className={cn(
-                          settingsOutlineButtonClassName,
-                          'h-6 justify-self-start px-2'
-                        )}
-                      >
-                        <ProviderIcon
-                          provider={
-                            providerDefinition?.iconKey ||
-                            providerDefinition?.id
-                          }
-                          alt=""
-                          className="h-3 w-3 select-none"
-                        />
-                        Configure
-                      </button>
-                    }
-                  />
-                </div>
+              <div className="grid min-w-0 justify-items-start gap-1">
+                <span className={providerFieldLabelClassName}>
+                  Request Payload
+                </span>
+                <ProviderAdvanceConfigDrawer
+                  open={payloadDrawerOpen}
+                  onOpenChange={setPayloadDrawerOpen}
+                  providerDefinition={providerDefinition}
+                  onSave={(payload) => {
+                    if (!providerDefinition) return
+                    onUpdateProviderDefinition(providerDefinition.id, {
+                      requestOverrides: payload
+                    })
+                  }}
+                  trigger={
+                    <button
+                      type="button"
+                      disabled={!providerDefinition}
+                      className={cn(
+                        settingsOutlineButtonClassName,
+                        'h-6 px-2'
+                      )}
+                    >
+                      <i className="ri-code-line text-[11px]" />
+                      Configure
+                    </button>
+                  }
+                />
+              </div>
+              <div className="grid min-w-0 justify-items-start gap-1">
+                <span className={providerFieldLabelClassName}>Icon</span>
+                <ProviderIconConfigDrawer
+                  open={iconDrawerOpen}
+                  onOpenChange={setIconDrawerOpen}
+                  providerDefinition={providerDefinition}
+                  onSave={(iconKey) => {
+                    if (!providerDefinition) return
+                    onUpdateProviderDefinition(providerDefinition.id, {
+                      iconKey
+                    })
+                  }}
+                  trigger={
+                    <button
+                      type="button"
+                      disabled={!providerDefinition}
+                      className={cn(
+                        settingsOutlineButtonClassName,
+                        'h-6 px-2'
+                      )}
+                    >
+                      <ProviderIcon
+                        provider={
+                          providerDefinition?.iconKey || providerDefinition?.id
+                        }
+                        alt=""
+                        className="h-3 w-3 select-none"
+                      />
+                      Configure
+                    </button>
+                  }
+                />
               </div>
             </div>
           </details>
