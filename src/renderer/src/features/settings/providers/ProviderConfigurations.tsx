@@ -417,8 +417,8 @@ const ProviderConfigurations = ({
                 </div>
               </div>
               {/* Header actions — flat row */}
-              <div className="divide-y divide-gray-100 dark:divide-(--app-border-subtle)">
-                <div className="flex items-center justify-between gap-3 py-2">
+              <div className="grid grid-cols-[max(7rem,25%)_minmax(0,1fr)] gap-x-3 divide-y divide-gray-100 dark:divide-(--app-border-subtle)">
+                <div className="col-span-2 grid grid-cols-subgrid items-center py-2">
                   <span className="text-[10.5px] font-medium text-gray-400 dark:text-(--app-text-muted) uppercase tracking-wider">
                     Request Payload
                   </span>
@@ -438,7 +438,7 @@ const ProviderConfigurations = ({
                         disabled={!providerDefinition}
                         className={cn(
                           settingsOutlineButtonClassName,
-                          'h-6 px-2 shrink-0'
+                          'h-6 justify-self-start px-2'
                         )}
                       >
                         <i className="ri-code-line text-[11px]" />
@@ -447,7 +447,7 @@ const ProviderConfigurations = ({
                     }
                   />
                 </div>
-                <div className="flex items-center justify-between gap-3 py-2">
+                <div className="col-span-2 grid grid-cols-subgrid items-center py-2">
                   <span className="text-[10.5px] font-medium text-gray-400 dark:text-(--app-text-muted) uppercase tracking-wider">
                     Icon
                   </span>
@@ -467,7 +467,7 @@ const ProviderConfigurations = ({
                         disabled={!providerDefinition}
                         className={cn(
                           settingsOutlineButtonClassName,
-                          'h-6 px-2 shrink-0'
+                          'h-6 justify-self-start px-2'
                         )}
                       >
                         <ProviderIcon
