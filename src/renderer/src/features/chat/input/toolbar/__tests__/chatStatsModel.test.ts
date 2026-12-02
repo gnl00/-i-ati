@@ -29,7 +29,7 @@ function build(
 ): ChatStatsModel {
   return buildChatStatsModel({
     messages,
-    activeCompressedMessageIds: new Set(),
+    contextUsedTokens: 699,
     contextWindowTokens: 1000,
     triggerTokenRatio: 0.7,
     autoCompactEnabled: true,
@@ -39,45 +39,57 @@ function build(
 }
 
 describe('buildChatStatsModel', () => {
-  it('uses accumulated tokens divided by the trigger threshold for progress', () => {
-    const stats = build([message(1, 699)])
+  it('measures progress from the reported context usage instead of summed message tokens', () => {
+    const stats = build([message(1, 50000), message(2, 50000)], { contextUsedTokens: 699 })
 
+    expect(stats.runTokens).toBe(100000)
     expect(stats.thresholdTokens).toBe(700)
     expect(stats.progressToCompact).toBeCloseTo(699 / 700)
     expect(formatProgressPercent(stats.progressToCompact)).toBe('99.9%')
     expect(stats.status).toBe('enabled')
   })
 
+  it('does not inflate context occupancy from cumulative run usage', () => {
+    const stats = build([message(1, 723000)], {
+      contextUsedTokens: 74000,
+      contextWindowTokens: 200000
+    })
+
+    expect(stats.runTokens).toBe(723000)
+    expect(stats.contextUsedTokens).toBe(74000)
+    expect(stats.thresholdTokens).toBe(140000)
+    expect(stats.progressToCompact).toBeCloseTo(74000 / 140000)
+    expect(formatProgressPercent(stats.progressToCompact)).toBe('52.9%')
+    expect(formatCompactTokenCount(stats.contextUsedTokens ?? 0)).toBe('74K')
+  })
+
   it('caps the progress rail at the trigger threshold', () => {
-    const stats = build([message(1, 700)])
+    const stats = build([message(1, 700)], { contextUsedTokens: 700 })
 
     expect(stats.progressToCompact).toBe(1)
     expect(formatProgressPercent(stats.progressToCompact)).toBe('100%')
   })
 
-  it('excludes active summary messages from the current accumulation', () => {
-    const stats = build(
-      [message(1, 400), message(2, 299)],
-      { activeCompressedMessageIds: new Set([1]) }
-    )
+  it('reports no progress when no context measurement is available', () => {
+    const stats = build([message(1, 699)], { contextUsedTokens: undefined })
 
-    expect(stats.accumulatedTokens).toBe(299)
-    expect(stats.totalConversationTokens).toBe(699)
+    expect(stats.contextUsedTokens).toBeUndefined()
+    expect(stats.progressToCompact).toBeUndefined()
+    expect(stats.thresholdTokens).toBe(700)
+    expect(formatProgressPercent(stats.progressToCompact)).toBe('—')
   })
 
-  it('keeps historical totals separate and ignores invalid token values', () => {
+  it('keeps run tokens separate and ignores invalid token values', () => {
     const stats = build([
       message(1, 400),
       message(2, 200),
       message(3, Number.NaN),
       message(4, -20),
       { ...message(5, 100), id: undefined }
-    ], {
-      activeCompressedMessageIds: new Set([1])
-    })
+    ])
 
-    expect(stats.totalConversationTokens).toBe(700)
-    expect(stats.accumulatedTokens).toBe(200)
+    expect(stats.runTokens).toBe(700)
+    expect(stats.contextUsedTokens).toBe(699)
   })
 
   it('reports context availability and runtime auto-compact states', () => {

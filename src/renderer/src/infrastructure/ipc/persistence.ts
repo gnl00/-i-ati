@@ -1,8 +1,10 @@
+import type { ChatContextUsage, ChatContextUsageRequest } from '@shared/chat/contextUsage'
 import type { RemotePluginCatalogItem } from '@shared/plugins/remoteRegistry'
 import type { Plan, PlanStatus, PlanStep } from '@shared/task-planner/schemas'
 import type { ScheduleTask, ScheduleTaskStatus } from '@shared/tools/schedule'
 import {
   CHAT_FORK,
+  DB_CHAT_CONTEXT_USAGE_GET,
   DB_CHAT_DELETE,
   DB_CHAT_GET_ALL,
   DB_CHAT_GET_BY_ID,
@@ -115,6 +117,10 @@ export const invokeDbCompressedSummaryUpdateStatus = (id: number, status: 'activ
   invokeIpc('db:compressed-summary:update-status', id, status)
 export const invokeDbCompressedSummaryDelete = (id: number): Promise<void> =>
   invokeIpc('db:compressed-summary:delete', id)
+
+export const invokeChatContextUsageGet = (
+  request: ChatContextUsageRequest
+): Promise<ChatContextUsage | null> => invokeIpc(DB_CHAT_CONTEXT_USAGE_GET, request)
 
 export const invokeDbSmartMessagesGetActive = (limit?: number): Promise<SmartMessageEntity[]> =>
   invokeIpc(DB_SMART_MESSAGES_GET_ACTIVE, limit)

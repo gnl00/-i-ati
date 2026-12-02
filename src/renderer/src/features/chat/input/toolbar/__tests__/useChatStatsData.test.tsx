@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 
+import type { ChatContextUsage } from '@shared/chat/contextUsage'
 import { act } from 'react'
 import type React from 'react'
 import { createRoot, type Root } from 'react-dom/client'
@@ -7,7 +8,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const persistenceMocks = vi.hoisted(() => ({
   getChatSkills: vi.fn(),
-  getCompressedSummariesByChatId: vi.fn()
+  getCompressedSummariesByChatId: vi.fn(),
+  getChatContextUsage: vi.fn()
 }))
 
 vi.mock('@renderer/infrastructure/persistence/ChatSkillRepository', () => ({
@@ -18,7 +20,11 @@ vi.mock('@renderer/infrastructure/persistence/CompressedSummaryRepository', () =
   getCompressedSummariesByChatId: persistenceMocks.getCompressedSummariesByChatId
 }))
 
-import { useChatStatsData } from '../useChatStatsData'
+vi.mock('@renderer/infrastructure/persistence/ChatContextUsageRepository', () => ({
+  getChatContextUsage: persistenceMocks.getChatContextUsage
+}))
+
+import { useChatContextUsage, useChatStatsData } from '../useChatStatsData'
 
 type Snapshot = ReturnType<typeof useChatStatsData>
 
@@ -48,6 +54,7 @@ describe('useChatStatsData', () => {
     root = createRoot(container)
     persistenceMocks.getChatSkills.mockReset()
     persistenceMocks.getCompressedSummariesByChatId.mockReset()
+    persistenceMocks.getChatContextUsage.mockReset()
   })
 
   afterEach(async () => {
@@ -169,5 +176,156 @@ describe('useChatStatsData', () => {
     expect(snapshots.at(-1)?.chatId).toBe(2)
     expect(snapshots.at(-1)?.activeSkills).toEqual(['chat-2-skill'])
     expect(snapshots.at(-1)?.activeCompressedMessageIds).toEqual(new Set([22]))
+  })
+})
+
+type ContextUsageSnapshot = ReturnType<typeof useChatContextUsage>
+
+function ContextUsageProbe({
+  chatId,
+  modelId = 'model-1',
+  accountId = 'account-1',
+  revision = 0,
+  refreshKey = 0,
+  enabled = true,
+  onSnapshot
+}: {
+  chatId: number | null
+  modelId?: string
+  accountId?: string
+  revision?: number
+  refreshKey?: number
+  enabled?: boolean
+  onSnapshot: (snapshot: ContextUsageSnapshot) => void
+}): React.JSX.Element | null {
+  onSnapshot(useChatContextUsage({
+    chatId,
+    accountId,
+    modelId,
+    compressionSummaryRevision: revision,
+    refreshKey,
+    enabled
+  }))
+  return null
+}
+
+describe('useChatContextUsage', () => {
+  let container: HTMLDivElement
+  let root: Root
+
+  beforeEach(() => {
+    ;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+    container = document.createElement('div')
+    document.body.appendChild(container)
+    root = createRoot(container)
+    persistenceMocks.getChatContextUsage.mockReset()
+  })
+
+  afterEach(async () => {
+    await act(async () => root.unmount())
+    container.remove()
+  })
+
+  it('loads the measured usage for the active chat and model', async () => {
+    const snapshots: ContextUsageSnapshot[] = []
+    persistenceMocks.getChatContextUsage.mockResolvedValue({
+      usedTokenCount: 74000,
+      contextWindowTokens: 200000,
+      triggerTokenRatio: 0.7,
+      thresholdTokenCount: 140000
+    })
+
+    await act(async () => {
+      root.render(<ContextUsageProbe chatId={3} onSnapshot={snapshot => snapshots.push(snapshot)} />)
+    })
+
+    expect(persistenceMocks.getChatContextUsage).toHaveBeenCalledWith({
+      chatId: 3,
+      modelId: 'model-1',
+      accountId: 'account-1'
+    })
+    expect(snapshots.at(-1)?.usage).toEqual({
+      usedTokenCount: 74000,
+      contextWindowTokens: 200000,
+      triggerTokenRatio: 0.7,
+      thresholdTokenCount: 140000
+    })
+  })
+
+  it('refetches when the active summary revision or the refresh key changes', async () => {
+    const snapshots: ContextUsageSnapshot[] = []
+    persistenceMocks.getChatContextUsage.mockResolvedValue({
+      usedTokenCount: 100,
+      contextWindowTokens: 1000,
+      triggerTokenRatio: 0.7,
+      thresholdTokenCount: 700
+    })
+
+    await act(async () => {
+      root.render(<ContextUsageProbe chatId={1} onSnapshot={snapshot => snapshots.push(snapshot)} />)
+    })
+    expect(persistenceMocks.getChatContextUsage).toHaveBeenCalledTimes(1)
+
+    await act(async () => {
+      root.render(<ContextUsageProbe chatId={1} revision={1} onSnapshot={snapshot => snapshots.push(snapshot)} />)
+    })
+    expect(persistenceMocks.getChatContextUsage).toHaveBeenCalledTimes(2)
+
+    await act(async () => {
+      root.render(<ContextUsageProbe chatId={1} revision={1} refreshKey={1} onSnapshot={snapshot => snapshots.push(snapshot)} />)
+    })
+    expect(persistenceMocks.getChatContextUsage).toHaveBeenCalledTimes(3)
+  })
+
+  it('does not refetch while a run is streaming', async () => {
+    const snapshots: ContextUsageSnapshot[] = []
+    persistenceMocks.getChatContextUsage.mockResolvedValue({
+      usedTokenCount: 100,
+      contextWindowTokens: 1000,
+      triggerTokenRatio: 0.7,
+      thresholdTokenCount: 700
+    })
+
+    await act(async () => {
+      root.render(<ContextUsageProbe chatId={1} onSnapshot={snapshot => snapshots.push(snapshot)} />)
+    })
+    await act(async () => {
+      root.render(<ContextUsageProbe chatId={1} refreshKey={1} enabled={false} onSnapshot={snapshot => snapshots.push(snapshot)} />)
+    })
+
+    expect(persistenceMocks.getChatContextUsage).toHaveBeenCalledTimes(1)
+    expect(snapshots.at(-1)?.usage?.usedTokenCount).toBe(100)
+  })
+
+  it('drops the measurement when the chat changes and ignores a late response', async () => {
+    const snapshots: ContextUsageSnapshot[] = []
+    let resolveFirst: (value: ChatContextUsage) => void = () => undefined
+    persistenceMocks.getChatContextUsage
+      .mockReturnValueOnce(new Promise<ChatContextUsage>(resolve => { resolveFirst = resolve }))
+      .mockResolvedValueOnce({
+        usedTokenCount: 42,
+        contextWindowTokens: 1000,
+        triggerTokenRatio: 0.7,
+        thresholdTokenCount: 700
+      })
+
+    await act(async () => {
+      root.render(<ContextUsageProbe chatId={1} onSnapshot={snapshot => snapshots.push(snapshot)} />)
+    })
+    await act(async () => {
+      root.render(<ContextUsageProbe chatId={2} onSnapshot={snapshot => snapshots.push(snapshot)} />)
+    })
+
+    resolveFirst({
+      usedTokenCount: 999,
+      contextWindowTokens: 1000,
+      triggerTokenRatio: 0.7,
+      thresholdTokenCount: 700
+    })
+    await act(async () => {
+      await Promise.resolve()
+    })
+
+    expect(snapshots.at(-1)?.usage?.usedTokenCount).toBe(42)
   })
 })

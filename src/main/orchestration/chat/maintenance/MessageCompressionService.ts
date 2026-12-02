@@ -11,6 +11,7 @@
 import { compactContext } from '@main/agent/runtime/context/ContextCompactor'
 import { RequestTokenizer } from '@main/agent/runtime/context/RequestTokenizer'
 import { HIDDEN_MESSAGE_SOURCES, isTransportDeliveryMessage } from '@shared/messages/messageSources'
+import type { ChatContextUsage } from '@shared/chat/contextUsage'
 import { chatDb } from '@main/db/chat'
 import { createLogger } from '@main/logging/LogService'
 import { CompressionTranscriptBuilder } from './CompressionTranscriptBuilder'
@@ -67,22 +68,88 @@ export class MessageCompressionService {
     model: AccountModel,
     config?: CompressionConfig
   ): MeasuredCompressionStrategy {
-    const covered = this.buildCompressedIdSet(existingSummaries)
-    const remaining = messages.filter(message =>
-      message.id && !covered.has(message.id) && !isTransportDeliveryMessage(message.body))
-    const usedTokenCount = config ? this.countContextTokens(remaining, model.id) : 0
-    const overThreshold = this.shouldCompress(usedTokenCount, this.resolveContextWindowTokens(model), config)
+    const measurement = this.measureMessages(messages, existingSummaries, model, config)
+    const overThreshold = this.shouldCompress(
+      measurement.usedTokenCount,
+      measurement.contextWindowTokens,
+      config
+    )
     const selection = overThreshold
-      ? this.selectRecentMessagePairWindow(remaining.sort((a, b) => a.id! - b.id!))
-      : { messagesToCompress: [], messagesToKeep: this.collectMessageIds(remaining) }
+      ? this.selectRecentMessagePairWindow(measurement.remaining.sort((a, b) => a.id! - b.id!))
+      : { messagesToCompress: [], messagesToKeep: this.collectMessageIds(measurement.remaining) }
 
     return {
       ...selection,
       shouldCompress: selection.messagesToCompress.length > 0,
       existingSummaries,
-      usedTokenCount,
-      compressedMessageCount: covered.size
+      usedTokenCount: measurement.usedTokenCount,
+      compressedMessageCount: measurement.covered.size
     }
+  }
+
+  /**
+   * 测量当前上下文占用（与压缩判定同一口径，供 UI 复用）
+   *
+   * 统计未压缩消息的 transcript 以及活跃摘要本身的 token，因此进度与压缩触发不再漂移。
+   */
+  measureContextUsage(
+    chatId: number,
+    model: AccountModel,
+    messages?: MessageEntity[],
+    config?: CompressionConfig
+  ): ChatContextUsage {
+    const existingSummaries = chatDb.getActiveCompressedSummariesByChatId(chatId)
+    const resolvedMessages = messages ?? chatDb.getMessagesByChatId(chatId)
+    const { usedTokenCount, contextWindowTokens, triggerTokenRatio, thresholdTokenCount } =
+      this.measureMessages(resolvedMessages, existingSummaries, model, config)
+
+    return { usedTokenCount, contextWindowTokens, triggerTokenRatio, thresholdTokenCount }
+  }
+
+  /**
+   * 活跃摘要自身的 token 计数；缺失时回退到对摘要文本分词
+   */
+  countActiveSummaryTokens(existingSummaries: CompressedSummaryEntity[], model = 'unknown'): number {
+    return existingSummaries.reduce(
+      (total, summary) => total + this.resolveSummaryTokenCount(summary, model),
+      0
+    )
+  }
+
+  private measureMessages(
+    messages: MessageEntity[],
+    existingSummaries: CompressedSummaryEntity[],
+    model: AccountModel,
+    config?: CompressionConfig
+  ): ChatContextUsage & { remaining: MessageEntity[]; covered: Set<number> } {
+    const covered = this.buildCompressedIdSet(existingSummaries)
+    const remaining = messages.filter(message =>
+      message.id && !covered.has(message.id) && !isTransportDeliveryMessage(message.body))
+    const messageTokenCount = this.countContextTokens(remaining, model.id)
+    const usedTokenCount = messageTokenCount + this.countActiveSummaryTokens(existingSummaries, model.id)
+    const contextWindowTokens = this.resolveContextWindowTokens(model)
+    const triggerTokenRatio = this.resolveTriggerTokenRatio(config)
+    const thresholdTokenCount = contextWindowTokens
+      ? Math.ceil(contextWindowTokens * triggerTokenRatio)
+      : undefined
+
+    return {
+      usedTokenCount,
+      contextWindowTokens,
+      triggerTokenRatio,
+      thresholdTokenCount,
+      remaining,
+      covered
+    }
+  }
+
+  private resolveSummaryTokenCount(summary: CompressedSummaryEntity, model: string): number {
+    const stored = summary.summaryTokenCount
+    if (typeof stored === 'number' && Number.isFinite(stored) && stored > 0) {
+      return Math.ceil(stored)
+    }
+    const text = summary.summary
+    return typeof text === 'string' && text.length > 0 ? this.estimateTokenCount(text, model) : 0
   }
 
   /**

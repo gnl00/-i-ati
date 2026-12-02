@@ -24,15 +24,16 @@ export class PostRunJobService {
 
   getPlan(args: PostRunJobInput): PreparedPostRun {
     const config = this.appConfigStore.getConfig()
-    const compression = config ? this.compressionJobService.plan(args, config) : undefined
-    return {
-      config,
-      compression,
-      status: {
-        title: config && this.titleJobService.shouldRun(args, config) ? 'pending' : 'skipped',
-        compression: compression ? 'pending' : 'skipped'
-      }
+    const compressionPlan = config ? this.compressionJobService.plan(args, config) : undefined
+    const compression = compressionPlan?.strategy
+    const status: PostRunPlan = {
+      title: config && this.titleJobService.shouldRun(args, config) ? 'pending' : 'skipped',
+      compression: compression ? 'pending' : 'skipped'
     }
+    if (compressionPlan) {
+      status.compressionDecision = compressionPlan.decision
+    }
+    return { config, compression, status }
   }
 
   emitPlan(args: PostRunJobInput, plan: PreparedPostRun): void {

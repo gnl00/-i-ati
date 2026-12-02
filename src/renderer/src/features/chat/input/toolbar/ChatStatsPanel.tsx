@@ -14,7 +14,7 @@ import {
   formatCompactTokenCount,
   formatProgressPercent
 } from './chatStatsModel'
-import { useChatStatsData } from './useChatStatsData'
+import { useChatContextUsage, useChatStatsData } from './useChatStatsData'
 
 interface ChatStatsPanelProps {
   variant?: 'popover' | 'inline'
@@ -46,17 +46,48 @@ const ChatStatsPanel: React.FC<ChatStatsPanelProps> = ({
   const resolveModelRef = useAppConfigStore(state => state.resolveModelRef)
   const providersRevision = useAppConfigStore(state => state.providersRevision)
   const persistedStats = useChatStatsData(currentChatId, compressionSummaryRevision, chatSkillsRevision)
+  const runPhase = useChatStore(state => state.runPhase)
 
+  const activeModelRef = selectedModelRef ?? mainModelRef
   const activeModel = React.useMemo(
-    () => resolveModelRef(selectedModelRef ?? mainModelRef)?.model,
-    [mainModelRef, providersRevision, resolveModelRef, selectedModelRef]
+    () => resolveModelRef(activeModelRef)?.model,
+    [activeModelRef, providersRevision, resolveModelRef]
   )
+
+  // 上下文占用只在面板打开/run 结束时重新测量，不在流式 token 上重新分词
+  const [contextUsageRefreshKey, setContextUsageRefreshKey] = React.useState(0)
+  const isPanelActive = variant === 'inline' || isOpen
+
+  React.useEffect(() => {
+    if (isPanelActive) {
+      setContextUsageRefreshKey(key => key + 1)
+    }
+  }, [isPanelActive])
+
+  const previousRunPhaseRef = React.useRef(runPhase)
+
+  React.useEffect(() => {
+    const previousRunPhase = previousRunPhaseRef.current
+    previousRunPhaseRef.current = runPhase
+    if (previousRunPhase !== 'idle' && runPhase === 'idle') {
+      setContextUsageRefreshKey(key => key + 1)
+    }
+  }, [runPhase])
+
+  const contextUsage = useChatContextUsage({
+    chatId: currentChatId,
+    accountId: activeModelRef?.accountId,
+    modelId: activeModelRef?.modelId,
+    compressionSummaryRevision,
+    refreshKey: contextUsageRefreshKey,
+    enabled: runPhase === 'idle'
+  })
 
   const stats = React.useMemo(() => buildChatStatsModel({
     messages,
-    activeCompressedMessageIds: persistedStats.activeCompressedMessageIds,
-    contextWindowTokens: activeModel?.contextWindowTokens,
-    triggerTokenRatio: appConfig.compression?.triggerTokenRatio,
+    contextUsedTokens: contextUsage.usage?.usedTokenCount,
+    contextWindowTokens: contextUsage.usage?.contextWindowTokens ?? activeModel?.contextWindowTokens,
+    triggerTokenRatio: contextUsage.usage?.triggerTokenRatio ?? appConfig.compression?.triggerTokenRatio,
     autoCompactEnabled: Boolean(
       appConfig.compression?.enabled && appConfig.compression.autoCompress
     ),
@@ -67,15 +98,17 @@ const ChatStatsPanel: React.FC<ChatStatsPanelProps> = ({
     appConfig.compression?.enabled,
     appConfig.compression?.triggerTokenRatio,
     compressionPending,
-    messages,
-    persistedStats.activeCompressedMessageIds
+    contextUsage.usage?.contextWindowTokens,
+    contextUsage.usage?.triggerTokenRatio,
+    contextUsage.usage?.usedTokenCount,
+    messages
   ])
 
   const progressPercent = stats.progressToCompact === undefined
     ? undefined
     : Number((stats.progressToCompact * 100).toFixed(1))
   const triggerPercent = formatProgressPercent(stats.triggerTokenRatio)
-  const hasInitialSnapshot = currentChatId === null || persistedStats.hasSnapshot
+  const hasInitialSnapshot = stats.contextUsedTokens !== undefined
 
   const statusLabel = {
     enabled: 'Enabled',
@@ -118,7 +151,9 @@ const ChatStatsPanel: React.FC<ChatStatsPanelProps> = ({
         <div className="mt-3 flex items-baseline justify-between gap-3">
           <div className="min-w-0">
             <p className="font-mono text-sm font-semibold tracking-tight tabular-nums text-zinc-900 dark:text-(--app-text-primary)">
-              {hasInitialSnapshot ? formatCompactTokenCount(stats.accumulatedTokens) : '—'}
+              {hasInitialSnapshot
+                ? formatCompactTokenCount(stats.contextUsedTokens ?? 0)
+                : '—'}
               <span className="px-1.5 font-sans text-xs font-normal text-(--app-text-muted)">
                 /
               </span>
@@ -173,7 +208,7 @@ const ChatStatsPanel: React.FC<ChatStatsPanelProps> = ({
 
         {stats.contextWindowTokens && (
           <div
-            title="Progress is measured against the automatic compaction threshold."
+            title="Context usage is measured with the same tokenizer input as automatic compaction."
             className="mt-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-[10px] text-zinc-500 dark:text-(--app-text-muted)"
           >
             <span>
@@ -206,10 +241,13 @@ const ChatStatsPanel: React.FC<ChatStatsPanelProps> = ({
           <div className="min-w-0 pr-3">
             <dt className="flex items-center gap-1.5 text-[10px] text-zinc-500 dark:text-(--app-text-muted)">
               <TokensIcon className="h-3 w-3 shrink-0" aria-hidden="true" />
-              Tokens
+              Run tokens
             </dt>
-            <dd className="mt-1.5 font-mono text-xs font-semibold tabular-nums text-zinc-800 dark:text-(--app-text-primary)">
-              {formatCompactTokenCount(stats.totalConversationTokens)}
+            <dd
+              className="mt-1.5 font-mono text-xs font-semibold tabular-nums text-zinc-800 dark:text-(--app-text-primary)"
+              title="Cumulative usage reported by the run's LLM calls. Not context occupancy."
+            >
+              {formatCompactTokenCount(stats.runTokens)}
             </dd>
           </div>
           <div className="min-w-0 border-l border-(--app-border-subtle) px-3">

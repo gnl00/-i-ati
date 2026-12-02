@@ -8,8 +8,10 @@ type ChatStatsMessage = Pick<MessageEntity, 'id' | 'tokens' | 'body'>
 
 export type ChatStatsModel = {
   status: ChatStatsStatus
-  totalConversationTokens: number
-  accumulatedTokens: number
+  /** Cumulative tokens consumed by the run(s) in this transcript, not context occupancy. */
+  runTokens: number
+  /** Live context occupancy measured by the main process (compactor parity). */
+  contextUsedTokens?: number
   contextWindowTokens?: number
   thresholdTokens?: number
   triggerTokenRatio: number
@@ -20,7 +22,7 @@ export type ChatStatsModel = {
 
 type BuildChatStatsModelInput = {
   messages: ChatStatsMessage[]
-  activeCompressedMessageIds: ReadonlySet<number>
+  contextUsedTokens?: number
   contextWindowTokens?: number
   triggerTokenRatio?: number
   autoCompactEnabled: boolean
@@ -40,6 +42,12 @@ function resolveTriggerTokenRatio(value: unknown): number {
   return ratio ? Math.min(ratio, 1) : DEFAULT_TRIGGER_TOKEN_RATIO
 }
 
+function nonNegativeFiniteNumber(value: unknown): number | undefined {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0
+    ? value
+    : undefined
+}
+
 function resolveContextWindowTokens(value: unknown): number | undefined {
   const tokens = positiveFiniteNumber(value)
   if (!tokens) {
@@ -52,7 +60,7 @@ function resolveContextWindowTokens(value: unknown): number | undefined {
 
 export function buildChatStatsModel({
   messages,
-  activeCompressedMessageIds,
+  contextUsedTokens,
   contextWindowTokens,
   triggerTokenRatio,
   autoCompactEnabled,
@@ -60,19 +68,14 @@ export function buildChatStatsModel({
 }: BuildChatStatsModelInput): ChatStatsModel {
   const normalizedContextWindowTokens = resolveContextWindowTokens(contextWindowTokens)
   const normalizedTriggerTokenRatio = resolveTriggerTokenRatio(triggerTokenRatio)
+  const normalizedContextUsedTokens = nonNegativeFiniteNumber(contextUsedTokens)
 
-  let totalConversationTokens = 0
-  let accumulatedTokens = 0
+  let runTokens = 0
   let toolCallCount = 0
   let toolResultCount = 0
 
   messages.forEach(message => {
-    const tokens = positiveFiniteNumber(message.tokens) ?? 0
-    totalConversationTokens += tokens
-
-    if (message.id && !activeCompressedMessageIds.has(message.id)) {
-      accumulatedTokens += tokens
-    }
+    runTokens += positiveFiniteNumber(message.tokens) ?? 0
 
     if (message.body.role === 'tool') {
       toolResultCount += 1
@@ -85,8 +88,8 @@ export function buildChatStatsModel({
   const thresholdTokens = normalizedContextWindowTokens
     ? Math.ceil(normalizedContextWindowTokens * normalizedTriggerTokenRatio)
     : undefined
-  const progressToCompact = thresholdTokens
-    ? Math.min(accumulatedTokens / thresholdTokens, 1)
+  const progressToCompact = thresholdTokens !== undefined && normalizedContextUsedTokens !== undefined
+    ? Math.min(normalizedContextUsedTokens / thresholdTokens, 1)
     : undefined
 
   let status: ChatStatsStatus = 'enabled'
@@ -100,8 +103,8 @@ export function buildChatStatsModel({
 
   return {
     status,
-    totalConversationTokens,
-    accumulatedTokens,
+    runTokens,
+    contextUsedTokens: normalizedContextUsedTokens,
     contextWindowTokens: normalizedContextWindowTokens,
     thresholdTokens,
     triggerTokenRatio: normalizedTriggerTokenRatio,

@@ -28,7 +28,22 @@ const chatState = vi.hoisted(() => ({
   },
   chatSkillsRevisionByChatUuid: {
     'chat-1': 0
-  }
+  },
+  runPhase: 'idle'
+}))
+
+const usageState = vi.hoisted(() => ({
+  usage: {
+    usedTokenCount: 699,
+    contextWindowTokens: 1000,
+    triggerTokenRatio: 0.7,
+    thresholdTokenCount: 700
+  } as {
+    usedTokenCount: number
+    contextWindowTokens?: number
+    triggerTokenRatio: number
+    thresholdTokenCount?: number
+  } | undefined
 }))
 
 const configState = vi.hoisted(() => ({
@@ -72,6 +87,10 @@ vi.mock('../useChatStatsData', () => ({
     activeCompressedMessageIds: new Set<number>(),
     loading: false,
     hasSnapshot: true
+  }),
+  useChatContextUsage: (): { usage: typeof usageState.usage; loading: boolean } => ({
+    usage: usageState.usage,
+    loading: false
   })
 }))
 
@@ -112,28 +131,37 @@ describe('ChatStatsPanel', () => {
     expect(container.textContent).not.toContain('Unknown context')
 
     const terms = Array.from(container.querySelectorAll('dt')).map(term => term.textContent)
-    expect(terms).toEqual(['Tokens', 'Tools', 'Skills'])
+    expect(terms).toEqual(['Run tokens', 'Tools', 'Skills'])
     expect(container.querySelectorAll('section')).toHaveLength(2)
     expect(container.querySelector('article')).toBeNull()
   })
 
-  it.each<[string, boolean, string, number, string]>([
+  it.each<[string, boolean, string, number | undefined, string]>([
     ['disabled', false, 'idle', 1000, 'Disabled'],
     ['pending', true, 'pending', 1000, 'Compacting'],
-    ['missing context', true, 'idle', 0, 'Unknown context']
+    ['missing context', true, 'idle', undefined, 'Unknown context']
   ])('shows the %s compaction state', async (_name, enabled, compression, window, label) => {
     const previousEnabled = configState.appConfig.compression.autoCompress
     const previousCompression = chatState.postRunJobs.compression
+    const previousUsage = usageState.usage
     configState.appConfig.compression.autoCompress = enabled
     chatState.postRunJobs.compression = compression
-    configState.resolveModelRef.mockReturnValue({ model: { id: 'model-1', contextWindowTokens: window } })
+    configState.resolveModelRef.mockReturnValue({ model: { id: 'model-1', contextWindowTokens: window } } as never)
+    usageState.usage = window === undefined
+      ? {
+        usedTokenCount: 699,
+        contextWindowTokens: undefined,
+        triggerTokenRatio: 0.7,
+        thresholdTokenCount: undefined
+      }
+      : previousUsage
     try {
       await act(async () => root.render(<ChatStatsPanel variant="inline" />))
       expect(container.querySelector(`[aria-label="Automatic compaction: ${label}"]`)).not.toBeNull()
       if (!enabled) {
         expect(container.querySelector('[role="progressbar"]')?.getAttribute('aria-disabled')).toBe('true')
       }
-      if (!window) {
+      if (window === undefined) {
         expect(container.querySelector('[role="progressbar"]')?.hasAttribute('aria-valuenow')).toBe(false)
         expect(container.textContent).not.toContain('Set a context window')
         expect(container.textContent).not.toContain('Model window')
@@ -141,7 +169,24 @@ describe('ChatStatsPanel', () => {
     } finally {
       configState.appConfig.compression.autoCompress = previousEnabled
       chatState.postRunJobs.compression = previousCompression
+      usageState.usage = previousUsage
       configState.resolveModelRef.mockReturnValue({ model: { id: 'model-1', contextWindowTokens: 1000 } })
+    }
+  })
+
+  it('shows a dash until the context measurement arrives', async () => {
+    const previousUsage = usageState.usage
+    usageState.usage = undefined
+    try {
+      await act(async () => root.render(<ChatStatsPanel variant="inline" />))
+
+      expect(container.querySelector('[aria-label="Compaction progress unavailable"]')).not.toBeNull()
+      expect(container.querySelector('[role="progressbar"]')?.hasAttribute('aria-valuenow')).toBe(false)
+      expect(container.textContent).toContain('—')
+      expect(container.textContent).toContain('Run tokens')
+      expect(container.textContent).not.toContain('99.9%')
+    } finally {
+      usageState.usage = previousUsage
     }
   })
 

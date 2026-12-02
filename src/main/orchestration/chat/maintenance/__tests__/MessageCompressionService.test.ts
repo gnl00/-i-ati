@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 const { databaseMock, loggerMock, agentMock } = vi.hoisted(() => ({
   databaseMock: {
     getActiveCompressedSummariesByChatId: vi.fn(),
+    getMessagesByChatId: vi.fn(),
     updateCompressedSummaryStatus: vi.fn(),
     saveCompressedSummary: vi.fn()
   },
@@ -27,7 +28,7 @@ vi.mock('@main/logging/LogService', () => ({
   createLogger: vi.fn(() => loggerMock)
 }))
 
-import { MessageCompressionService } from '../MessageCompressionService'
+import { MessageCompressionService, type MeasuredCompressionStrategy } from '../MessageCompressionService'
 import { MESSAGE_SOURCE } from '@shared/messages/messageSources'
 
 const config: CompressionConfig = {
@@ -80,6 +81,7 @@ const message = (
 describe('MessageCompressionService', () => {
   beforeEach(() => {
     databaseMock.getActiveCompressedSummariesByChatId.mockReset()
+    databaseMock.getMessagesByChatId.mockReset()
     databaseMock.updateCompressedSummaryStatus.mockReset()
     databaseMock.saveCompressedSummary.mockReset()
     loggerMock.debug.mockReset()
@@ -337,12 +339,15 @@ describe('MessageCompressionService', () => {
       config
     })
 
+    const expectedUsedTokenCount = service.countContextTokens(messages.slice(2), model.id)
+      + service.estimateTokenCount('old summary', model.id)
+
     expect(result).toEqual(
       expect.objectContaining({
         success: true,
         summaryId: 42,
         messageIds: [1, 2, 3, 4, 5, 6, 7, 8],
-        usedTokenCount: service.countContextTokens(messages.slice(2), model.id),
+        usedTokenCount: expectedUsedTokenCount,
         contextWindowTokens: 1000,
         triggerTokenRatio: 0.7
       })
@@ -354,7 +359,7 @@ describe('MessageCompressionService', () => {
         startMessageId: 1,
         endMessageId: 8,
         summary: 'new summary',
-        usedTokenCountAtCompression: service.countContextTokens(messages.slice(2), model.id),
+        usedTokenCountAtCompression: expectedUsedTokenCount,
         status: 'active'
       })
     )
@@ -521,5 +526,120 @@ describe('MessageCompressionService', () => {
     expect(prompt).toContain('what is in this image?')
     expect(prompt).not.toContain('data:image')
     expect(prompt).not.toContain('secret-image-data')
+  })
+
+  describe('measureContextUsage', () => {
+    const activeSummary = (
+      id: number,
+      messageIds: number[],
+      summaryTokenCount?: number,
+      status: 'active' | 'superseded' = 'active'
+    ): CompressedSummaryEntity => ({
+      id,
+      chatId: 1,
+      chatUuid: 'chat-1',
+      messageIds,
+      startMessageId: messageIds[0] ?? 1,
+      endMessageId: messageIds.at(-1) ?? 1,
+      summary: 'compacted transcript summary',
+      summaryTokenCount,
+      compressedAt: 1,
+      status
+    })
+
+    it('counts the active summary on top of the uncompressed transcript', () => {
+      const service = new MessageCompressionService()
+      const messages = [
+        message(1, 'user', 'old question'),
+        message(2, 'assistant', 'old answer'),
+        message(3, 'user', 'new question'),
+        message(4, 'assistant', 'new answer')
+      ]
+      const summaries = [activeSummary(9, [1, 2], 120)]
+      databaseMock.getActiveCompressedSummariesByChatId.mockReturnValue(summaries)
+      databaseMock.getMessagesByChatId.mockReturnValue(messages)
+
+      const usage = service.measureContextUsage(1, model, undefined, config)
+
+      expect(databaseMock.getMessagesByChatId).toHaveBeenCalledWith(1)
+      expect(usage).toEqual({
+        usedTokenCount: service.countContextTokens([messages[2], messages[3]], model.id) + 120,
+        contextWindowTokens: 1000,
+        triggerTokenRatio: 0.7,
+        thresholdTokenCount: 700
+      })
+      expect(usage.usedTokenCount).toBe(
+        service.analyzeCompressionStrategy(messages, summaries, model, config).usedTokenCount
+      )
+    })
+
+    it('excludes covered messages and transport delivery copies from the measurement', () => {
+      const service = new MessageCompressionService()
+      const messages = [
+        message(1, 'user', 'old question'),
+        message(2, 'assistant', 'old answer'),
+        message(3, 'user', 'new question'),
+        message(4, 'assistant', 'new answer'),
+        message(5, 'assistant', 'delivery copy', undefined, {
+          source: 'telegram_delivery'
+        })
+      ]
+      const summaries = [activeSummary(9, [1, 2], 0)]
+      databaseMock.getActiveCompressedSummariesByChatId.mockReturnValue(summaries)
+
+      const usage = service.measureContextUsage(1, model, messages, config)
+      const withoutDeliveryCopy = service.measureContextUsage(1, model, messages.slice(0, 4), config)
+
+      expect(usage.usedTokenCount).toBe(withoutDeliveryCopy.usedTokenCount)
+      expect(usage.usedTokenCount).toBe(
+        service.countContextTokens([messages[2], messages[3]], model.id)
+          + service.countActiveSummaryTokens(summaries, model.id)
+      )
+    })
+
+    it('falls back to tokenizing the summary text when no stored count exists', () => {
+      const service = new MessageCompressionService()
+      const messages = [message(1, 'user', 'question'), message(2, 'assistant', 'answer')]
+      const summaries = [activeSummary(9, [])]
+      databaseMock.getActiveCompressedSummariesByChatId.mockReturnValue(summaries)
+      databaseMock.getMessagesByChatId.mockReturnValue(messages)
+
+      const usage = service.measureContextUsage(1, model, undefined, config)
+
+      expect(usage.usedTokenCount).toBe(
+        service.countContextTokens(messages, model.id)
+          + service.estimateTokenCount('compacted transcript summary', model.id)
+      )
+      expect(service.countActiveSummaryTokens(summaries, model.id)).toBe(
+        service.estimateTokenCount('compacted transcript summary', model.id)
+      )
+    })
+
+    it('triggers compaction exactly at the measured threshold boundary', () => {
+      const service = new MessageCompressionService()
+      const messages = [
+        message(1, 'user', 'first question'),
+        message(2, 'assistant', 'first answer'),
+        message(3, 'user', 'second question'),
+        message(4, 'assistant', 'second answer')
+      ]
+      const baseline = service.countContextTokens(messages, model.id)
+
+      const analyzeWith = (summaryTokens: number): MeasuredCompressionStrategy =>
+        service.analyzeCompressionStrategy(
+          messages,
+          [activeSummary(9, [99], summaryTokens)],
+          model,
+          config
+        )
+
+      const below = analyzeWith(699 - baseline)
+      const reached = analyzeWith(700 - baseline)
+
+      expect(below.usedTokenCount).toBe(699)
+      expect(below.shouldCompress).toBe(false)
+      expect(reached.usedTokenCount).toBe(700)
+      expect(reached.shouldCompress).toBe(true)
+    })
   })
 })

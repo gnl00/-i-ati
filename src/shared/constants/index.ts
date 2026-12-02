@@ -108,6 +108,9 @@ export const DB_MESSAGE_UPDATE = 'db:message:update'
 export const DB_MESSAGE_PATCH_UI_STATE = 'db:message:patch-ui-state'
 export const DB_MESSAGE_DELETE = 'db:message:delete'
 
+// Chat context usage (compression measurement)
+export const DB_CHAT_CONTEXT_USAGE_GET = 'db:chat-context-usage:get'
+
 // Database Operations - Config
 export const DB_CONFIG_GET = 'db:config:get'
 export const DB_CONFIG_SAVE = 'db:config:save'

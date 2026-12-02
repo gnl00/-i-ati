@@ -1,8 +1,26 @@
 import type { SerializedError } from './lifecycle-events'
 
+export type CompressionDecisionReason =
+  | 'disabled'
+  | 'auto_compress_disabled'
+  | 'chat_missing'
+  | 'context_window_missing'
+  | 'below_threshold'
+  | 'threshold_reached'
+
+export type CompressionDecision = {
+  reason: CompressionDecisionReason
+  usedTokenCount: number
+  contextWindowTokens?: number
+  thresholdTokenCount?: number
+  triggerTokenRatio: number
+}
+
 export type PostRunPlan = {
   title: 'pending' | 'skipped'
   compression: 'pending' | 'skipped'
+  /** Observable compression outcome even when the job is skipped. */
+  compressionDecision?: CompressionDecision
 }
 
 export const RUN_MAINTENANCE_EVENTS = {

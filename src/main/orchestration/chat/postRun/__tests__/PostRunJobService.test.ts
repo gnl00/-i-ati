@@ -10,10 +10,23 @@ import type { PostRunJobInput } from '../types'
 describe('post-run shutdown barrier', () => {
   it('marks compression pending only when the compression strategy approves it', () => {
     const jobs = new PostRunJobService()
-    state.compressionPlan.mockReturnValue(undefined)
-    expect(jobs.getPlan({} as PostRunJobInput).status).toEqual({ title: 'skipped', compression: 'skipped' })
-    state.compressionPlan.mockReturnValue({ shouldCompress: true })
-    expect(jobs.getPlan({} as PostRunJobInput).status).toEqual({ title: 'skipped', compression: 'pending' })
+    state.compressionPlan.mockReturnValue({
+      decision: { reason: 'below_threshold', usedTokenCount: 12, triggerTokenRatio: 0.7 }
+    })
+    expect(jobs.getPlan({} as PostRunJobInput).status).toEqual({
+      title: 'skipped',
+      compression: 'skipped',
+      compressionDecision: { reason: 'below_threshold', usedTokenCount: 12, triggerTokenRatio: 0.7 }
+    })
+    state.compressionPlan.mockReturnValue({
+      strategy: { shouldCompress: true },
+      decision: { reason: 'threshold_reached', usedTokenCount: 900, triggerTokenRatio: 0.7 }
+    })
+    expect(jobs.getPlan({} as PostRunJobInput).status).toEqual({
+      title: 'skipped',
+      compression: 'pending',
+      compressionDecision: { reason: 'threshold_reached', usedTokenCount: 900, triggerTokenRatio: 0.7 }
+    })
   })
   it('waits for background work to settle before allowing database shutdown', async () => {
     let finish!: () => void

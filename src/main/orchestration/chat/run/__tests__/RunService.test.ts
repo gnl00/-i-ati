@@ -185,7 +185,14 @@ vi.mock('@main/db/DatabaseService', () => ({
 
 vi.mock('@main/orchestration/chat/maintenance/MessageCompressionService', () => ({
   compressionService: {
-    analyzeCompressionStrategy: vi.fn(() => ({ shouldCompress: true })),
+    analyzeCompressionStrategy: vi.fn(() => ({
+      shouldCompress: true,
+      usedTokenCount: 900,
+      compressedMessageCount: 2,
+      existingSummaries: []
+    })),
+    resolveContextWindowTokens: vi.fn(() => 1000),
+    resolveTriggerTokenRatio: vi.fn(() => 0.7),
     compress: compressionMock
   }
 }))
