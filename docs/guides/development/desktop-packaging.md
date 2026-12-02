@@ -79,10 +79,10 @@ the existing database API and do not introduce an application schema migration.
 pnpm records the explicitly selected Electron 44.11.3 release in
 `minimumReleaseAgeExclude`; the exception is limited to that version.
 
-After installation, run `pnpm exec electron --version` to ensure the runtime
-is downloaded, and `pnpm exec electron-builder install-app-deps` to rebuild
-native modules. Electron 42 and later download the runtime on first execution
-rather than during package postinstall.
+The project postinstall runs `install-electron` to download the Electron
+runtime, then `electron-builder install-app-deps` to rebuild native modules.
+Run `pnpm run postinstall` to complete setup after an install that skipped
+lifecycle scripts. Verify the installed runtime with `pnpm exec electron --version`.
 
 The 2026-09-30 arm64 upgrade passed both typechecks, all-suite coverage
 (327 test files / 2181 tests passed, 5 files / 20 tests skipped), full signed

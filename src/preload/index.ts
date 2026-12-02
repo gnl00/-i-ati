@@ -20,13 +20,20 @@ const systemInfo = {
   osType: resolveOsType()
 }
 
+const managedSlot = process.env.ATI_SLOT === 'A' || process.env.ATI_SLOT === 'B'
+let pendingInvokes = 0
+
 const electronBridge = {
+  managedSlot,
+  hasPendingInvokes: (): boolean => pendingInvokes > 0,
   ipcRenderer: {
     send(channel: string, ...args: unknown[]) {
       ipcRenderer.send(channel, ...args)
     },
     invoke(channel: string, ...args: unknown[]) {
-      return ipcRenderer.invoke(channel, ...args)
+      if (!managedSlot) return ipcRenderer.invoke(channel, ...args)
+      pendingInvokes += 1
+      return ipcRenderer.invoke(channel, ...args).finally(() => { pendingInvokes -= 1 })
     },
     on(channel: string, listener: (...args: unknown[]) => void) {
       ipcRenderer.on(channel, listener as Parameters<typeof ipcRenderer.on>[1])
@@ -76,7 +83,11 @@ const electronBridge = {
       return process.versions
     },
     get env() {
-      return { ...process.env }
+      const env = { ...process.env }
+      delete env.ATI_SLOT_RECEIPT
+      delete env.ATI_SLOT_TICKET
+      delete env.ATI_SLOT_PROFILE_LOCK
+      return env
     }
   }
 }

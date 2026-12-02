@@ -72,10 +72,11 @@ permission/link semantics, cancellation, and the remaining external-writer race.
 
 ## Application lifecycle
 
-`src/main/index.ts` performs two explicit actions:
-
-1. Register privileged protocol schemes before Electron readiness.
-2. Construct `MainApplication` and register lifecycle handlers.
+The desktop entry registers privileged protocol schemes, chooses the Electron
+profile and acquires its single-instance lock before importing services. Several
+service constructors resolve database paths during module evaluation. Managed
+A/B launches also hold the supervisor's generation-specific profile lease until
+process exit. A second ordinary launch brings the running desktop forward.
 
 `src/main/app/MainApplication.ts` owns startup, activation, and idempotent
 shutdown. Startup order is:
@@ -102,6 +103,19 @@ menu-bar application behavior. Long-lived services stop during `before-quit`.
 `src/main/app/__tests__/MainApplication.test.ts` executes the lifecycle boundary
 and verifies one-time registration, startup ordering, activation behavior, and
 idempotent service cleanup.
+
+Managed startup requires the memory and knowledgebase stores to open
+successfully before the main window is loaded hidden. A renderer that has mounted with its
+restored state acknowledges protocol version 1. Reloading or losing that
+document before activation rejects the candidate and preserves the snapshot. The candidate prepares its
+native window with input disabled, then publishes the trial's durable activation
+receipt. Only after publication does it accept input and start the scheduler,
+background window pool and Telegram gateway.
+Before handing off, the outgoing desktop checks active agent and background
+work, disables window input, captures renderer and native window state, flushes
+profile storage, and publishes the handoff file by atomic rename. The supervisor
+waits for a clean process exit before the next slot opens the same profile.
+Preview-server processes keep the outgoing slot busy until the server stops.
 
 ## Run event boundary
 

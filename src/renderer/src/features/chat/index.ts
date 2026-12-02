@@ -22,3 +22,4 @@ export {
 export { TasksPage } from './schedule/TasksPage'
 
 export { retainChatRunIngress } from './runtime/chatRunEvent'
+export { initializeSlotHandoff } from './state/slotHandoff'

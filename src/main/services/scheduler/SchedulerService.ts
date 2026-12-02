@@ -39,6 +39,10 @@ export class SchedulerService {
   private readonly runService = new RunService()
   private readonly logger = createSchedulerLogger('SchedulerService')
 
+  get hasPendingWork(): boolean {
+    return this.isTicking
+  }
+
   start(intervalMs = 10000): void {
     if (this.timer) return
     this.recoverInterruptedRuns()

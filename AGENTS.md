@@ -50,6 +50,7 @@ Record architectural decisions with lasting tradeoffs, such as ownership, persis
 ## Build, Test, and Development Commands
 Use `pnpm` for local work.
 
+- For self-updates from a managed desktop in this checkout, run `pnpm slots update` after editing and finish the initiating turn. The external supervisor runs the tests and waits for that turn to finish before handing off. See [Desktop self-update](docs/guides/development/desktop-self-update.md).
 - `pnpm dev`: start the Electron/Vite development app.
 - `pnpm start`: preview the built app locally.
 - `pnpm build`: run both TypeScript checks, then create production bundles.

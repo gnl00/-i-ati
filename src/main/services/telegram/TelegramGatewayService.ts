@@ -35,6 +35,7 @@ export class TelegramGatewayService {
   private bot: Bot | null = null
   private running = false
   private starting = false
+  private pendingUpdates = 0
   private startRunId = 0
   private lastUpdateId = 0
   private botUsername?: string
@@ -184,6 +185,10 @@ export class TelegramGatewayService {
         message: error instanceof Error ? error.message : String(error)
       })
     }
+  }
+
+  get hasPendingWork(): boolean {
+    return this.starting || this.pendingUpdates > 0 || this.activeResponders.size > 0
   }
 
   getStatus(): {
@@ -629,6 +634,10 @@ export class TelegramGatewayService {
         botId: String(me.id)
       })
 
+      bot.use(async (_ctx, next) => {
+        this.pendingUpdates++
+        try { await next() } finally { this.pendingUpdates-- }
+      })
       this.registerHandlers(bot, mainModel)
       this.bot = bot
       this.lastUpdateId = 0

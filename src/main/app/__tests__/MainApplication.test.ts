@@ -53,6 +53,9 @@ const mocks = vi.hoisted(() => {
   }
 })
 
+vi.mock('@main/orchestration/chat/run', () => ({ RunService: class {} }))
+vi.mock('../SlotLifecycle', () => ({ SlotLifecycle: class {} }))
+
 vi.mock('@main/services/subagent/subagent-run-service', () => ({ default: { hasPending: mocks.subagentPending, shutdown: mocks.subagentShutdown, initialize: vi.fn(async () => {}) } }))
 
 vi.mock('electron', () => ({

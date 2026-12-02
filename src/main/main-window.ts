@@ -27,7 +27,7 @@ function setMainWindowAppQuitting(quitting: boolean): void {
   appQuitting = quitting
 }
 
-function createWindow(onCreated?: (window: BrowserWindow) => void): void {
+function createWindow(onCreated?: (window: BrowserWindow) => void, showOnReady = true): void {
   if (onCreated) {
     onWindowCreatedCallback = onCreated
   }
@@ -68,9 +68,7 @@ function createWindow(onCreated?: (window: BrowserWindow) => void): void {
   })
   mainWindow = window
 
-  window.on('ready-to-show', async () => {
-    window.show()
-  })
+  if (showOnReady) window.once('ready-to-show', () => window.show())
 
   window.on('close', (event) => {
     if (process.platform === 'darwin' && !appQuitting) {
@@ -128,16 +126,14 @@ function createWindow(onCreated?: (window: BrowserWindow) => void): void {
   //   mainWindow.setTitle('New Async Title')
   // })
 
+  onWindowCreatedCallback?.(window)
+
   // HMR for renderer base on electron-vite cli.
   // Load the remote URL for development or the local html file for production.
   if (is.dev && process.env['ELECTRON_RENDERER_URL']) {
     window.loadURL(process.env['ELECTRON_RENDERER_URL'])
   } else {
     window.loadFile(join(__dirname, '../renderer/index.html'))
-  }
-
-  if (onWindowCreatedCallback) {
-    onWindowCreatedCallback(window)
   }
 
   // @ts-ignore

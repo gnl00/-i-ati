@@ -37,6 +37,19 @@ describe('SkillService', () => {
     }
   })
 
+  it('routes self-development to the bundled skill only while it is enabled', async () => {
+    const name = 'ati-self-a-b-update'
+    const prompt = new SkillsPromptProvider()
+    expect(await SkillService.listSkills()).toContainEqual(
+      expect.objectContaining({ name, source: 'built-in' })
+    )
+    expect(await SkillService.getSkillContent(name)).toContain('pnpm slots update --skip-test')
+    expect(await prompt.build()).toContain(`use \`${name}\``)
+
+    vi.mocked(configDb.getConfig).mockReturnValue({ skills: { disabledNames: [name] } } as IAppConfig)
+    expect(await prompt.build()).not.toContain(name)
+  })
+
   it('lists the built-in search skill from resources', async () => {
     const list = await SkillService.listSkills()
     const searchSkill = list.find(item => item.name === 'search-general')

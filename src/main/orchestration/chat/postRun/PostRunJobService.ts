@@ -47,6 +47,10 @@ export class PostRunJobService {
     try { await task } finally { this.pending.delete(task) }
   }
 
+  get hasPendingJobs(): boolean {
+    return this.pending.size > 0
+  }
+
   async waitForIdle(): Promise<void> {
     while (this.pending.size > 0) await Promise.allSettled([...this.pending])
   }

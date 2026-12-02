@@ -23,6 +23,10 @@ export class RunRegistry {
     this.active.delete(submissionId)
   }
 
+  get hasActiveRuns(): boolean {
+    return this.active.size > 0
+  }
+
   hasActiveRunForChat(chatUuid: string): boolean {
     return Boolean(this.getActiveRunForChat(chatUuid))
   }

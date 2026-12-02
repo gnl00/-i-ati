@@ -1,4 +1,5 @@
 import { shouldAttachPastedText } from '@shared/chat/textAttachments'
+import { getInitialComposerDraft, registerComposerCapture } from './composerHandoff'
 import { TextAttachmentList } from './TextAttachmentList'
 import ChatImageGallery from '@renderer/features/chat/shell/ChatImageGallery'
 import useChatRun, { getActiveChatRunIdentity } from '@renderer/features/chat/runtime/useChatRun'
@@ -178,11 +179,13 @@ const ChatInputArea = React.forwardRef<ChatInputAreaHandle, ChatInputAreaProps>(
     useChatInputQueueStore.getState().setPaused(queueScope, paused)
   }, [queueScope])
 
-  const [inputContent, setInputContentState] = useState<string>('')
-  const inputValueRef = useRef('')
-  const [textAttachments, setTextAttachments] = useState<TextAttachment[]>([])
-  const pastePositions = useRef(new Map<string, number>())
+  const [restoredDraft] = useState(getInitialComposerDraft)
+  const [inputContent, setInputContentState] = useState(restoredDraft?.text ?? '')
+  const inputValueRef = useRef(inputContent)
+  const [textAttachments, setTextAttachments] = useState<TextAttachment[]>(restoredDraft?.attachments ?? [])
+  const pastePositions = useRef(new Map<string, number>(restoredDraft?.pastePositions))
   const pasteNumber = useRef(0)
+  const pendingImageReads = useRef(0)
   const setInputContent = useCallback((value: string) => {
     const previous = inputValueRef.current
     let prefix = 0
@@ -238,6 +241,29 @@ const ChatInputArea = React.forwardRef<ChatInputAreaHandle, ChatInputAreaProps>(
     deactivateSkill,
     isUpdatingSkills
   } = useSkillActivation({ onChatCreated: onSkillChatCreated })
+
+  React.useLayoutEffect(() => {
+    const textarea = textareaRef.current
+    if (restoredDraft?.focused) textarea?.focus({ preventScroll: true })
+    if (restoredDraft?.selection) textarea?.setSelectionRange(...restoredDraft.selection)
+  }, [restoredDraft])
+
+  React.useLayoutEffect(() => {
+    if (!window.electron?.managedSlot) return
+    return registerComposerCapture(() => {
+      if (isComposingRef.current || pendingImageReads.current || skillInputBusyRef.current || isUpdatingSkills) {
+        throw new Error('Wait for the current composer operation to finish')
+      }
+      const textarea = textareaRef.current
+      return {
+        text: inputValueRef.current,
+        attachments: latestDraft.current.textAttachments,
+        pastePositions: [...pastePositions.current],
+        selection: textarea ? [textarea.selectionStart, textarea.selectionEnd] : null,
+        focused: textarea !== null && document.activeElement === textarea
+      }
+    })
+  }, [isUpdatingSkills])
 
   const activateSkillFromInput = useCallback(async (name: string): Promise<boolean> => {
     if (skillInputBusyRef.current) return false
@@ -955,10 +981,12 @@ const ChatInputArea = React.forwardRef<ChatInputAreaHandle, ChatInputAreaProps>(
     }
     if (blob) {
       const reader = new FileReader()
-      reader.readAsDataURL(blob)
-      reader.onloadend = () => {
+      pendingImageReads.current += 1
+      reader.onloadend = (): void => {
+        pendingImageReads.current -= 1
         setImageSrcBase64List([...imageSrcBase64List, reader.result as string])
       }
+      reader.readAsDataURL(blob)
     }
   }, [imageSrcBase64List, setImageSrcBase64List, inputContent, textAttachments, handleCommandInputChange, setInputContent])
 

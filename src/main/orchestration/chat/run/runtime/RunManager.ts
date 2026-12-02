@@ -191,6 +191,10 @@ export class RunManager {
     })
   }
 
+  get hasActiveRuns(): boolean {
+    return this.registry.hasActiveRuns
+  }
+
   hasActiveRunForChat(chatUuid: string): boolean {
     return this.registry.hasActiveRunForChat(chatUuid)
   }

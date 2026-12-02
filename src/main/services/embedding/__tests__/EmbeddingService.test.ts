@@ -3,17 +3,17 @@
  * 测试本地 Embedding 模型服务的核心功能
  */
 
+import { join } from 'node:path'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { EmbeddingService } from '../EmbeddingService'
 
-const { mockExistsSync } = vi.hoisted(() => ({
+const { mockExistsSync, mockPipeline } = vi.hoisted(() => ({
+  mockPipeline: vi.fn(),
   mockExistsSync: vi.fn(),
 }))
 
 // Mock @xenova/transformers
 vi.mock('@xenova/transformers', () => {
-  const mockPipeline = vi.fn()
-
   return {
     pipeline: mockPipeline,
     env: {
@@ -41,17 +41,17 @@ vi.mock('electron', () => ({
 
 describe('EmbeddingService', () => {
   let service: EmbeddingService
-  let mockPipelineInstance: any
+  let mockPipelineInstance: ReturnType<typeof vi.fn>
 
-  beforeEach(async () => {
-    ;(EmbeddingService as any).instance = undefined
+  beforeEach(() => {
+    Reflect.set(EmbeddingService, 'instance', undefined)
 
     // 重置所有 mock
     vi.clearAllMocks()
     mockExistsSync.mockReturnValue(true)
 
     // 创建 mock pipeline 实例
-    mockPipelineInstance = vi.fn(async (text: string | string[], _options?: any) => {
+    mockPipelineInstance = vi.fn(async (text: string | string[]) => {
       if (Array.isArray(text)) {
         const embedding = new Float32Array(384 * text.length).fill(0.1)
         return {
@@ -65,8 +65,7 @@ describe('EmbeddingService', () => {
     })
 
     // 配置 pipeline mock
-    const { pipeline } = await import('@xenova/transformers')
-    vi.mocked(pipeline).mockResolvedValue(mockPipelineInstance)
+    mockPipeline.mockResolvedValue(mockPipelineInstance)
 
     // 获取服务实例
     service = EmbeddingService.getInstance()
@@ -155,14 +154,14 @@ describe('EmbeddingService', () => {
     it('开发环境应该使用项目 resources/models 目录', () => {
       const info = service.getModelInfo()
 
-      expect(info.modelPath).toBe('/Users/gnl/Workspace/code/-i-ati/resources/models')
+      expect(info.modelPath).toBe(join(process.cwd(), 'resources', 'models'))
     })
 
     it('打包环境应该使用 Resources/models 目录', async () => {
       const { app } = await import('electron')
       const originalResourcesPath = process.resourcesPath
 
-      ;(app as any).isPackaged = true
+      Reflect.set(app, 'isPackaged', true)
 
       Object.defineProperty(process, 'resourcesPath', {
         configurable: true,
@@ -170,14 +169,14 @@ describe('EmbeddingService', () => {
       })
 
       try {
-        ;(EmbeddingService as any).instance = undefined
+        Reflect.set(EmbeddingService, 'instance', undefined)
         const packagedService = EmbeddingService.getInstance()
 
         expect(packagedService.getModelInfo().modelPath).toBe(
-          '/mock/resources/models'
+          join('/mock/resources', 'models')
         )
       } finally {
-        ;(app as any).isPackaged = false
+        Reflect.set(app, 'isPackaged', false)
         Object.defineProperty(process, 'resourcesPath', {
           configurable: true,
           value: originalResourcesPath,
@@ -189,7 +188,7 @@ describe('EmbeddingService', () => {
       const { app } = await import('electron')
       const originalResourcesPath = process.resourcesPath
 
-      ;(app as any).isPackaged = true
+      Reflect.set(app, 'isPackaged', true)
       mockExistsSync.mockReturnValue(false)
 
       Object.defineProperty(process, 'resourcesPath', {
@@ -198,14 +197,14 @@ describe('EmbeddingService', () => {
       })
 
       try {
-        ;(EmbeddingService as any).instance = undefined
+        Reflect.set(EmbeddingService, 'instance', undefined)
         const packagedService = EmbeddingService.getInstance()
 
         await expect(packagedService.initialize()).rejects.toThrow(
-          'Failed to initialize embedding model: Model directory not found: /mock/resources/models/all-MiniLM-L6-v2'
+          `Failed to initialize embedding model: Model directory not found: ${join('/mock/resources', 'models', 'all-MiniLM-L6-v2')}`
         )
       } finally {
-        ;(app as any).isPackaged = false
+        Reflect.set(app, 'isPackaged', false)
         Object.defineProperty(process, 'resourcesPath', {
           configurable: true,
           value: originalResourcesPath,

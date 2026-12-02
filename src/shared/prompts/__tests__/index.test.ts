@@ -145,7 +145,9 @@ describe('shared prompts systemPrompt', () => {
     const soul = buildSoulSystemPrompt()
     const emotion = buildEmotionSystemPrompt()
     const userInfo = buildUserInfoSystemPrompt()
-    const skills = buildSkillsSystemPrompt('<skills_context>\n## Skills\n</skills_context>')
+    const skills = buildSkillsSystemPrompt('<skills_context>\n## Skills\n</skills_context>', [
+      { name: 'ati-self-a-b-update', description: 'Develop the managed desktop.' }
+    ])
     const stableSubtotal = systemPrompt().length
       + soul.length
       + emotion.length

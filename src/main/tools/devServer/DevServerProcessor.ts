@@ -738,6 +738,10 @@ class DevServerProcessManager {
     }
   }
 
+  get hasLiveServers(): boolean {
+    return [...this.processes.values()].some(proc => proc.process.exitCode === null && proc.process.signalCode === null)
+  }
+
   stopAll(): void {
     console.log('[DevServer] Stopping all development servers...')
     for (const [chatUuid, proc] of this.processes.entries()) {
@@ -812,6 +816,10 @@ export async function processGetDevServerLogs(
   args: GetDevServerLogsArgs
 ): Promise<GetDevServerLogsResponse> {
   return devServerManager.getLogs(args.chatUuid, args.limit)
+}
+
+export function hasLiveDevServers(): boolean {
+  return devServerManager.hasLiveServers
 }
 
 export function cleanupDevServers(): void {

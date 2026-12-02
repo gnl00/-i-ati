@@ -97,6 +97,7 @@ vi.mock('@renderer/infrastructure/ipc', () => ({
 vi.mock('../../common/CustomCaretOverlay', () => ({
   CustomCaretOverlay: (): null => null,
 }));
+import { captureComposerDraft, restoreComposerDraft } from '../composerHandoff';
 import ChatInputArea, { type ChatInputAreaHandle } from '../ChatInputArea';
 import { resetChatInputQueueStoreForTests, useChatInputQueueStore } from '../chatInputQueueStore';
 
@@ -161,6 +162,26 @@ describe('Welcome composer interaction boundaries', () => {
       </div>,
     ));
   }
+
+  it('restores and recaptures an attached draft and caret in a managed slot', async () => {
+    const draft = {
+      text: 'My draft', attachments: [{ id: 'a', filename: 'pasted-text-1.txt', text: 'details' }],
+      pastePositions: [['a', 2] as [string, number]], focused: true, selection: [2, 4] as [number, number]
+    };
+    await act(async () => root.render(null));
+    vi.stubGlobal('electron', { managedSlot: true });
+    try {
+      restoreComposerDraft(draft);
+      await renderComposer();
+      const textarea = container.querySelector('textarea')!;
+      expect(textarea.value).toBe('My draft');
+      expect([textarea.selectionStart, textarea.selectionEnd]).toEqual([2, 4]);
+      expect(container.textContent).toContain('pasted-text-1.txt');
+      expect(captureComposerDraft()).toEqual(draft);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
 
   it('resizes Chat from its current automatic height and restores automatic sizing', async () => {
     await renderComposer(false);

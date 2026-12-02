@@ -971,7 +971,7 @@ export const useAppConfigStore = create<AppConfigState & AppConfigAction>((set, 
 }))
 
 // Async initialization function
-export const initializeAppConfig = async (): Promise<void> => {
+export const initializeAppConfig = async (options?: { requireSuccess: boolean }): Promise<void> => {
   if (configInitialized) return
   if (configInitPromise) return configInitPromise
 
@@ -1003,6 +1003,7 @@ export const initializeAppConfig = async (): Promise<void> => {
       logger.info('config.bootstrap_completed')
     } catch (error) {
       logger.error('config.initialize_failed', error)
+      if (options?.requireSuccess) throw error
       configInitialized = true
     }
   })()

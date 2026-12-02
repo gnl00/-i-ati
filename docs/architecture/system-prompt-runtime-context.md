@@ -112,6 +112,9 @@ does not recover installed copies or scan the filesystem. Selected names missing
 from the current catalog are omitted from loaded-skills context. See
 [Source-folder skills](../decisions/0047-source-folder-skills.md).
 
+When the enabled catalog includes `ati-self-a-b-update`, the skills prompt
+directs work on ati's own source checkout to the [A/B self-update skill](../integrations/skills.md#desktop-self-development).
+
 ## Extension Rule
 
 New content is routed by volatility and specialization:

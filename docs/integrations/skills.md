@@ -35,6 +35,14 @@ copies, metadata cache, source markers, staging/backup directories, and recovery
 transactions are neither consulted nor migrated. This change does not delete
 old on-disk copies or source files.
 
+## Desktop self-development
+
+ati ships the [A/B self-update skill](../../resources/skills/ati-self-a-b-update/SKILL.md)
+with the app. When developing ati itself, select `/sk:ati-self-a-b-update` in
+chat or let the model load it for the task. It covers editing the source
+checkout, choosing a tested update or a manual preview, and handing the managed
+desktop over to the newly built slot. See the [desktop setup and update commands](../guides/development/desktop-self-update.md).
+
 ## Format and paths
 
 A skill directory contains SKILL.md plus optional scripts, references and assets.

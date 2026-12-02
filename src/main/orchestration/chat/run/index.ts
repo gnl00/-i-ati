@@ -59,6 +59,10 @@ export class RunService {
     return await this.runtime.titleGenerationService.generate(data)
   }
 
+  get hasPendingWork(): boolean {
+    return this.runtime.runManager.hasActiveRuns || this.runtime.postRunJobService.hasPendingJobs
+  }
+
   async waitForPostRunJobs(): Promise<void> {
     await this.runtime.postRunJobService.waitForIdle()
   }

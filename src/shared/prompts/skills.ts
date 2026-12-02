@@ -1,4 +1,7 @@
-export const buildSkillsSystemPrompt = (skillsContext: string): string => {
+export const buildSkillsSystemPrompt = (
+  skillsContext: string,
+  availableSkills: readonly SkillMetadata[] = []
+): string => {
   const normalizedContext = skillsContext.trim()
   if (!normalizedContext) {
     return ''
@@ -11,6 +14,9 @@ export const buildSkillsSystemPrompt = (skillsContext: string): string => {
     '- Use `read_skill_file` for additional files or directory listings (`path: "."`). Follow the skill instructions and reuse its resources.',
     '- For bundled scripts, use `run_skill_script`: name, relative script, command with an explicit interpreter and SKILL_SCRIPT. Defaults to the task workspace; use cwd for another directory.',
     '- Ground skill claims in returned content and preserve safety and execution quality.',
+    ...(availableSkills.some(skill => skill.name === 'ati-self-a-b-update') ? [
+      '- When developing @i in its source checkout, use `ati-self-a-b-update` for tested A/B handoffs.'
+    ] : []),
     '',
     normalizedContext,
     '</skills_system>'

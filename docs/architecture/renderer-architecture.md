@@ -35,6 +35,14 @@ cross-feature contexts such as the active color theme.
 Settings loads CodeMirror and its JSON language extension when either JSON
 editor is opened. Both editors use the same Settings-local loading boundary.
 
+A supervised A/B launch restores the selected chat from SQLite before React mounts.
+The versioned handoff restores the composer draft and attachments, paused input queues,
+per-chat selection and view preferences. A transcript opened mid-history retains its
+visible message and relative viewport position. The renderer acknowledges readiness
+after restoration. Deferred MCP configuration loads when the supervisor commits the slot.
+Open dialogs, active runs, queued sends and pending IPC operations keep the current
+window available until they finish. See [renderer handoff](../../src/renderer/src/features/chat/state/slotHandoff.ts).
+
 ## Feature ownership
 
 `features/chat/` owns the chat shell, input, message rendering, runtime,
@@ -183,9 +191,8 @@ directories from `src/renderer/src`; trailing sentence punctuation and source
 line suffixes remain outside literal filesystem paths. Update documentation
 paths in the same change that moves renderer source files.
 
-Production component names describe their stable role. Alternative visual
-implementations live in `dev/experiments/`, and dormant manual verification
-surfaces live in `dev/test-pages/`.
+Production component names describe their stable role. Standalone design
+prototypes keep their implementation in the `dev/` layer.
 
 ## Verification
 

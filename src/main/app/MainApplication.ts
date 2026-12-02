@@ -2,12 +2,13 @@ import { electronApp, optimizer } from '@electron-toolkit/utils'
 import { mcpRuntimeService } from '@main/services/mcpRuntime'
 import { BrowserWindow, app, globalShortcut, ipcMain, powerMonitor } from 'electron'
 import { destroyWindowPool, getWindowPool } from '@main/tools/webTools/BrowserWindowPool'
-import { cleanupDevServers } from '@main/tools/devServer/DevServerProcessor'
+import { cleanupDevServers, hasLiveDevServers } from '@main/tools/devServer/DevServerProcessor'
 import { initializeMainEmbeddedTools } from '@main/tools'
 import { mainIPCSetup } from '@main/main-ipc'
 import {
   createWindow,
   getMainWindow,
+  showMainWindow,
   setMainWindowAppQuitting
 } from '@main/main-window'
 import { databaseRuntime } from '@main/db/runtime'
@@ -15,7 +16,7 @@ import { configDb } from '@main/db/config'
 import MemoryService from '@main/services/memory/MemoryService'
 import { SkillService } from '@main/services/skills/SkillService'
 import { schedulerService } from '@main/services/scheduler/SchedulerService'
-import { smartMessageSchedulerService } from '@main/services/smartMessages'
+import { smartMessageGenerationService, smartMessageSchedulerService } from '@main/services/smartMessages'
 import { telegramGatewayService } from '@main/services/telegram'
 import { modelsDevCacheService } from '@main/services/models/ModelsDevCacheService'
 import { imageAssetService } from '@main/services/images/ImageAssetService'
@@ -26,7 +27,12 @@ import { knowledgebaseService } from '@main/services/knowledgebase/Knowledgebase
 import { installMainConsoleCapture } from '@main/logging/console-capture'
 import { createPerfLogger, logService } from '@main/logging/LogService'
 import { StartupTracer } from '@main/utils/startupTracer'
+import { SLOT_HANDOFF_VERSION } from '@shared/constants/slotHandoff'
 import { STARTUP_RENDERER_MARK, STARTUP_RENDERER_READY } from '@shared/constants/startup'
+import { failDesktopStartup, managedSlot } from './desktopProfile'
+import { SlotLifecycle } from './SlotLifecycle'
+import { isAppFrame } from './rendererHandoff'
+import { RunService } from '@main/orchestration/chat/run'
 import appIcon from '../../../build/icon.png?asset'
 
 export class MainApplication {
@@ -37,21 +43,53 @@ export class MainApplication {
   private cleanupDone = false
   private lifecycleRegistered = false
   private waitingForSubagents = false
+  private slot?: SlotLifecycle
   private readonly handleResume = (): void => schedulerService.wake()
 
   registerLifecycle(): void {
     if (this.lifecycleRegistered) return
     this.lifecycleRegistered = true
     this.startupTracer.mark('boot.start')
+    if (managedSlot) {
+      const runs = new RunService()
+      this.slot = new SlotLifecycle(() => {
+        this.startSchedulers()
+        this.startBackgroundServices()
+      }, () => {
+        if (runs.hasPendingWork || subagentRunService.hasPending() || hasPendingCommandProcessCleanup()) {
+          return 'Agent work is still running.'
+        }
+        if (schedulerService.hasPendingWork || smartMessageGenerationService.hasPendingWork ||
+            knowledgebaseService.hasPendingWork || telegramGatewayService.hasPendingWork) {
+          return 'Background work is still running.'
+        }
+        if (hasLiveDevServers()) return 'Stop the running preview server before switching slots.'
+        return undefined
+      })
+      // A disconnect during the service import can predate SlotLifecycle's
+      // listener. The second check closes that gap before opening the profile.
+      if (!process.connected) {
+        app.quit()
+        return
+      }
+    }
     this.registerStartupTracing()
+    app.on('second-instance', () => {
+      if (app.isReady() && (!this.slot || this.slot.active)) showMainWindow()
+    })
 
     void app.whenReady()
       .then(() => this.start())
       .catch((error) => {
-        console.error('[App] Failed during app.whenReady bootstrap:', error)
+        if (this.slot) failDesktopStartup(error)
+        else console.error('[App] Failed during app.whenReady bootstrap:', error)
       })
 
     app.on('before-quit', (event) => {
+      if (this.slot?.capturing) {
+        event.preventDefault()
+        return
+      }
       setMainWindowAppQuitting(true)
       if (subagentRunService.hasPending() || hasPendingCommandProcessCleanup()) {
         event.preventDefault()
@@ -94,6 +132,7 @@ export class MainApplication {
     try {
       await MemoryService.initialize()
     } catch (error) {
+      if (this.slot) throw error
       console.error('[App] Failed to initialize memory service; continuing without vector memory features:', error)
     }
     this.startupTracer.mark('memory.init.end')
@@ -103,6 +142,7 @@ export class MainApplication {
     try {
       await knowledgebaseService.initialize()
     } catch (error) {
+      if (this.slot) throw error
       console.error('[App] Failed to initialize knowledgebase service; continuing without knowledgebase features:', error)
     }
     this.startupTracer.mark('knowledgebase.init.end')
@@ -120,22 +160,33 @@ export class MainApplication {
     imageAssetService.registerProtocol()
     this.startupTracer.mark('ipc.init.end')
 
+    if (!this.slot) this.startSchedulers()
+
+    console.log('[App] Initializing main window...')
+    this.startupTracer.mark('window.create.start')
+    createWindow((window) => {
+      this.slot?.prepareWindow(window)
+      window.webContents.once('did-finish-load', () => {
+        this.startupTracer.mark('window.did-finish-load')
+      })
+    }, !this.slot)
+    this.startupTracer.mark('window.create.end')
+    if (!this.slot) this.startBackgroundServices()
+    app.on('activate', () => {
+      if (!this.slot || this.slot.active) this.activateMainWindow()
+    })
+  }
+
+  private startSchedulers(): void {
     schedulerService.start()
     powerMonitor.on('resume', this.handleResume)
     smartMessageSchedulerService.start()
     void modelsDevCacheService.ensureFreshSnapshot().catch((error) => {
       console.error('[App#TASK] Failed to initialize models.dev cache:', error)
     })
+  }
 
-    console.log('[App] Initializing main window...')
-    this.startupTracer.mark('window.create.start')
-    createWindow((window) => {
-      window.webContents.once('did-finish-load', () => {
-        this.startupTracer.mark('window.did-finish-load')
-      })
-    })
-    this.startupTracer.mark('window.create.end')
-
+  private startBackgroundServices(): void {
     console.log('[App#TASK] Initializing window pool...')
     void getWindowPool().initialize()
       .then(() => console.log('[App#TASK] Window pool initialized'))
@@ -144,8 +195,6 @@ export class MainApplication {
     void telegramGatewayService.start().catch((error) => {
       console.error('[App#TASK] Failed to start telegram gateway:', error)
     })
-
-    app.on('activate', () => this.activateMainWindow())
   }
 
   private stop(): void {
@@ -176,7 +225,13 @@ export class MainApplication {
   }
 
   private registerStartupTracing(): void {
-    ipcMain.on(STARTUP_RENDERER_READY, () => {
+    ipcMain.on(STARTUP_RENDERER_READY, (event, handoffVersion?: number) => {
+      if (this.slot) {
+        const window = getMainWindow()
+        if (handoffVersion !== SLOT_HANDOFF_VERSION || !window || event.sender !== window.webContents ||
+            !isAppFrame(window, event.senderFrame)) return
+        this.slot.ready()
+      }
       if (this.rendererReadyMarked) return
       this.rendererReadyMarked = true
       this.startupTracer.mark('renderer.ready')

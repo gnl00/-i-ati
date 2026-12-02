@@ -35,6 +35,8 @@ pnpm install
 pnpm dev
 ```
 
+For manual A/B development, `pnpm slots start --skip-test` opens a managed desktop. After editing, run `pnpm slots update --skip-test` to build the current checkout and switch to the other slot. Use `pnpm slots update` for the full test and packaging workflow. See the [A/B self-update guide](./docs/guides/development/desktop-self-update.md).
+
 In **Settings → Providers**, add a provider, configure its account and models, and save. Select a model in the chat composer before sending your first message. Choose a workspace when working with local files.
 
 Build and launch the production bundles:

@@ -390,6 +390,15 @@ const ChatTranscriptScrollerBody: React.FC<ChatTranscriptScrollerProps> = ({
       scrollMargin: topOcclusionPx,
     });
 
+    if (scrollHint.type === 'conversation-switch' && scrollHint.viewportOffset !== undefined) {
+      const viewport = viewportRef.current;
+      const anchor = findElementByMessageId(viewport, target.messageId);
+      if (viewport && anchor) {
+        viewport.scrollTop += anchor.getBoundingClientRect().top
+          - viewport.getBoundingClientRect().top - scrollHint.viewportOffset;
+      }
+    }
+
     if (scrollHint.type === 'search-result' && didRequestScroll) {
       window.requestAnimationFrame(() => {
         const targetElement = findElementByMessageId(

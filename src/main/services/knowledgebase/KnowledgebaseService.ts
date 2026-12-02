@@ -119,6 +119,10 @@ export class KnowledgebaseService {
     this.logger.info('initialize.completed')
   }
 
+  get hasPendingWork(): boolean {
+    return Boolean(this.indexingPromise)
+  }
+
   getStatus(): KnowledgebaseIndexStatus {
     return this.status
   }

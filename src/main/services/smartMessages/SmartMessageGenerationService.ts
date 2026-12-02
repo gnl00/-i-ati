@@ -91,6 +91,10 @@ export class SmartMessageGenerationService {
   private readonly modelContextResolver = new ChatModelContextResolver()
   private isGenerating = false
 
+  get hasPendingWork(): boolean {
+    return this.isGenerating
+  }
+
   async generate(options: GenerateOptions = {}): Promise<SmartMessageGenerationResult> {
     if (this.isGenerating) {
       return { generated: 0, skipped: 1 }
