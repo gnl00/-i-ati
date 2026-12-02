@@ -1,6 +1,7 @@
-import React, { useEffect, useRef, useState } from 'react'
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ArrowRight } from 'lucide-react'
 import { getEmotionAssetUrl } from '@renderer/shared/assets/emotions/emotionAssetUrls'
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@renderer/shared/components/ui/tooltip'
 import { cn } from '@renderer/shared/lib/utils'
 import { getActiveSmartMessages } from '@renderer/infrastructure/persistence/SmartMessageRepository'
 import { useAppConfigStore } from '@renderer/infrastructure/config/appConfig'
@@ -113,47 +114,77 @@ const EditableUserName: React.FC<EditableUserNameProps> = ({
   onSave,
   onCancel
 }) => {
+  const nameButtonRef = useRef<HTMLButtonElement>(null)
+  const nameLabelRef = useRef<HTMLSpanElement>(null)
+  const restoreFocusRef = useRef(false)
+  const [tooltipOpen, setTooltipOpen] = useState(false)
+  const displayName = username || 'there'
+
+  useLayoutEffect(() => {
+    if (!isEditingUserName && restoreFocusRef.current) {
+      restoreFocusRef.current = false
+      nameButtonRef.current?.focus()
+    }
+  }, [isEditingUserName])
+
   if (isEditingUserName) {
     return (
-      <input
-        autoFocus
-        value={usernameDraft}
-        onChange={event => onChangeDraft(event.target.value)}
-        onBlur={onSave}
-        onKeyDown={event => {
-          if (event.key === 'Enter') {
-            onSave()
-          }
-          if (event.key === 'Escape') {
-            onCancel()
-          }
-        }}
-        placeholder="username"
-        className={cn(
-          'inline-block h-[1.16em] w-[min(168px,44vw)] border-0 border-b border-dashed',
-          'border-muted-foreground/42 bg-transparent px-1 text-center font-[inherit]',
-          'text-foreground outline-hidden focus:border-foreground/70'
-        )}
-      />
+      <span className="welcome-v2-name welcome-v2-name-editor">
+        <span className="welcome-v2-name-label invisible" dir="auto" aria-hidden="true">{displayName}</span>
+        <input
+          autoFocus
+          aria-label="Your name"
+          dir="auto"
+          value={usernameDraft}
+          onChange={event => onChangeDraft(event.target.value)}
+          onBlur={onSave}
+          onKeyDown={event => {
+            if (event.nativeEvent.isComposing) return
+            if (event.key === 'Enter' || event.key === 'Escape') {
+              event.preventDefault()
+              restoreFocusRef.current = true
+              if (event.key === 'Enter') onSave()
+              else onCancel()
+            }
+          }}
+          placeholder="Name"
+          className="border-0 border-b border-dashed border-muted-foreground/42 bg-transparent text-foreground outline-hidden focus:border-foreground/70"
+        />
+      </span>
     )
   }
 
   return (
-    <button
-      type="button"
-      onClick={onStartEditing}
-      className={cn(
-        'welcome-v2-name inline-flex max-w-[min(260px,54vw)] items-baseline justify-center',
-        '-mx-1 overflow-hidden rounded-xl border-0 bg-transparent px-1.5',
-        'font-[inherit] text-muted-foreground text-ellipsis whitespace-nowrap',
-        'transition-[background-color,color,box-shadow] duration-200 ease-(--welcome-v2-ease)',
-        'hover:bg-foreground/[0.045] hover:text-foreground',
-        'focus-visible:bg-foreground/[0.055] focus-visible:text-foreground focus-visible:outline-hidden',
-        username && 'text-foreground'
-      )}
-    >
-      {username || 'there'}
-    </button>
+    <TooltipProvider delayDuration={350}>
+      <Tooltip open={tooltipOpen} onOpenChange={open => {
+        const label = nameLabelRef.current
+        setTooltipOpen(Boolean(open && label && label.scrollWidth > label.clientWidth))
+      }}>
+        <TooltipTrigger asChild>
+          <button
+            ref={nameButtonRef}
+            type="button"
+            aria-label={username ? undefined : 'Edit your name'}
+            onClick={() => {
+              setTooltipOpen(false)
+              onStartEditing()
+            }}
+            className={cn(
+              'welcome-v2-name rounded-xl border-0 bg-transparent text-muted-foreground',
+              'transition-[background-color,color] duration-200 ease-(--welcome-v2-ease)',
+              'hover:bg-foreground/[0.045] hover:text-foreground',
+              'focus-visible:bg-foreground/[0.055] focus-visible:text-foreground focus-visible:outline-(--app-accent)',
+              username && 'text-foreground'
+            )}
+          >
+            <span ref={nameLabelRef} className="welcome-v2-name-label" dir="auto">{displayName}</span>
+          </button>
+        </TooltipTrigger>
+        <TooltipContent className="welcome-v2-name-tooltip motion-reduce:animate-none">
+          <span dir="auto" aria-hidden="true">{username}</span>
+        </TooltipContent>
+      </Tooltip>
+    </TooltipProvider>
   )
 }
 
@@ -192,11 +223,14 @@ const GreetingSuffix: React.FC<{ text: string; isExiting: boolean }> = ({ text, 
   }, [isExiting, text])
 
   return (
-    <>
-      <span className="sr-only">{text}</span>
-      <span aria-hidden="true">{typedText}</span>
-      {typedText !== text && !isExiting && <span className="welcome-v2-caret" aria-hidden="true" />}
-    </>
+    <span className="welcome-v2-greeting-suffix">
+      <span className="sr-only">{' ' + text}</span>
+      <span className="welcome-v2-suffix-size" aria-hidden="true">{text}</span>
+      <span className="welcome-v2-suffix-typing" aria-hidden="true">
+        {typedText}
+        {typedText !== text && !isExiting && <span className="welcome-v2-caret" />}
+      </span>
+    </span>
   )
 }
 
@@ -251,21 +285,24 @@ const Greeting: React.FC<{ isExiting: boolean }> = ({ isExiting }) => {
   }
 
   return (
-    <header className="welcome-v2-greeting grid gap-3 text-left">
+    <header className="welcome-v2-greeting grid w-full min-w-0 gap-3 text-left">
       <p className="m-0 text-[11px] font-semibold uppercase tracking-[0.22em] text-muted-foreground/64">
         @i workbench
       </p>
-      <h1 className="m-0 min-h-[1.16em] max-w-[780px] text-[clamp(34px,5.6cqi,62px)] font-semibold leading-[0.98] tracking-[-0.055em] text-foreground">
-        <EditableUserName
-          username={username}
-          usernameDraft={usernameDraft}
-          isEditingUserName={isEditingUserName}
-          onStartEditing={() => setIsEditingUserName(true)}
-          onChangeDraft={setUsernameDraft}
-          onSave={saveUserName}
-          onCancel={cancelEditingUserName}
-        />
-        <GreetingSuffix key={timeOfDay} text={`, good ${timeOfDay}.`} isExiting={isExiting} />
+      <h1 className="welcome-v2-greeting-title m-0 min-h-[1.16em] max-w-[780px] text-[clamp(34px,5.6cqi,62px)] font-semibold leading-[0.98] tracking-[-0.055em] text-foreground">
+        <span className="welcome-v2-name-line">
+          <EditableUserName
+            username={username}
+            usernameDraft={usernameDraft}
+            isEditingUserName={isEditingUserName}
+            onStartEditing={() => setIsEditingUserName(true)}
+            onChangeDraft={setUsernameDraft}
+            onSave={saveUserName}
+            onCancel={cancelEditingUserName}
+          />
+          <span>,</span>
+        </span>
+        <GreetingSuffix key={timeOfDay} text={`good ${timeOfDay}.`} isExiting={isExiting} />
       </h1>
       <p className="m-0 max-w-[520px] text-[clamp(14px,1.65cqi,17px)] font-medium leading-6 text-muted-foreground/78">
         {subtitleText}
@@ -297,7 +334,7 @@ const EmotionBadge: React.FC<{ active: boolean }> = ({ active }) => {
   return (
     <div
       className={cn(
-        'welcome-v2-emotion pointer-events-none absolute right-[clamp(2px,4cqi,56px)] top-[clamp(0px,2cqi,26px)] z-3',
+        'welcome-v2-emotion pointer-events-none absolute z-3',
         active && 'welcome-v2-emotion-active'
       )}
       aria-hidden="true"

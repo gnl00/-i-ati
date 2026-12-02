@@ -125,6 +125,8 @@ Ubuntu, Cantarell, "Fira Sans", "Droid Sans", "Helvetica Neue", sans-serif
 | 工具栏、按钮和 meta | 10px 至 11px，500 或 600 |
 | Uppercase eyebrow | 10px 至 11px，600，`0.14em` 至 `0.22em` 字距 |
 
+Welcome 标题沿用 hero 字号。宽窗给右侧表情保留空间，窄窗把表情放在标题上方，窄且矮时将表情收至问候区右上角。姓名和完整问候能同排时保持一行，空间不足时姓名与逗号留在首行，问候整体换行。姓名单独一行仍溢出时，显示行尾省略号，悬停或键盘聚焦可看全名，点击后编辑完整内容。完整问候和光标在打字动画开始前占位。
+
 中文与英文共享同一层级。长标题采用 truncate 或 line-clamp，正文采用明确 wrap，数字状态使用 `tabular-nums` 保持稳定。
 
 ### 3.3 Assistant Markdown

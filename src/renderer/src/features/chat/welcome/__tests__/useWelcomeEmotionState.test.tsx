@@ -55,6 +55,7 @@ describe('useWelcomeEmotionState', () => {
       root.unmount()
     })
     container.remove()
+    window.localStorage.removeItem('username')
   })
 
   it('waits for persistence before choosing an emotion', async () => {
@@ -123,12 +124,54 @@ describe('useWelcomeEmotionState', () => {
       await act(async () => root.render(<SmartWelcomeEntrance />))
 
       const heading = container.querySelector('h1')
-      const suffix = heading?.querySelector('span[aria-hidden="true"]')
-      expect(suffix?.textContent).toMatch(/^, good (morning|afternoon|evening|night)\.$/)
+      const suffix = heading?.querySelector('.welcome-v2-suffix-typing')
+      expect(suffix?.textContent).toMatch(/^good (morning|afternoon|evening|night)\.$/)
+      expect(heading?.querySelector('.welcome-v2-name-line')?.textContent).toBe('there,')
+      expect(heading?.querySelector('.sr-only')?.textContent?.trim()).toBe(suffix?.textContent)
       expect(heading?.querySelector('.welcome-v2-caret')).toBeNull()
     } finally {
       matchMedia.mockRestore()
     }
+  })
+
+  it('names the edit button when no Welcome name is saved', async () => {
+    getEmotionStateMock.mockResolvedValue(undefined)
+    await act(async () => root.render(<SmartWelcomeEntrance />))
+
+    const editButton = container.querySelector('h1 button')
+    expect(editButton?.textContent).toBe('there')
+    expect(editButton?.getAttribute('aria-label')).toBe('Edit your name')
+  })
+
+  it.each(['Enter', 'Escape'])('keeps the full Welcome name and restores focus after %s', async key => {
+    const savedName = 'Alexandra Montgomery 旅行者 👩🏽‍🚀'.repeat(4)
+    const draftName = 'Alexandra Montgomery'
+    window.localStorage.setItem('username', savedName)
+    getEmotionStateMock.mockResolvedValue(undefined)
+    await act(async () => root.render(<SmartWelcomeEntrance />))
+
+    const editButton = container.querySelector<HTMLButtonElement>('h1 button')!
+    expect(editButton.textContent).toBe(savedName)
+    expect(editButton.getAttribute('aria-label') ?? editButton.textContent).toContain(savedName)
+    await act(async () => editButton.click())
+
+    const editor = container.querySelector<HTMLInputElement>('h1 input')!
+    expect(document.activeElement).toBe(editor)
+    expect(editor.value).toBe(savedName)
+    const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set
+    await act(async () => {
+      setValue?.call(editor, draftName)
+      editor.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    await act(async () => editor.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, isComposing: true })))
+    expect(container.querySelector('h1 input')).toBe(editor)
+    await act(async () => editor.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true })))
+
+    const nextName = key === 'Enter' ? draftName : savedName
+    const restoredButton = container.querySelector<HTMLButtonElement>('h1 button')!
+    expect(window.localStorage.getItem('username')).toBe(nextName)
+    expect(restoredButton.textContent).toBe(nextName)
+    expect(document.activeElement).toBe(restoredButton)
   })
 
   it('falls back for unsupported labels', async () => {

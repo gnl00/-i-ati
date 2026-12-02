@@ -136,6 +136,80 @@
   transform: translateY(-4px);
 }
 
+.welcome-v2-top {
+  --welcome-v2-emotion-size: clamp(86px, 11cqi, 124px);
+  --welcome-v2-emotion-inset: clamp(0px, 3cqi, 44px);
+  padding-inline-end: calc(var(--welcome-v2-emotion-size) + var(--welcome-v2-emotion-inset) + 16px);
+}
+
+.welcome-v2-greeting {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.welcome-v2-greeting-title {
+  display: flex;
+  min-inline-size: 0;
+  max-inline-size: min(780px, 100%);
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.1em 0.18em;
+}
+
+.welcome-v2-name-line {
+  display: flex;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  align-items: baseline;
+}
+
+.welcome-v2-name {
+  min-inline-size: 0;
+  padding-inline: 0.1em;
+}
+
+.welcome-v2-name-label {
+  display: block;
+  overflow: hidden;
+  text-align: start;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.welcome-v2-name-editor {
+  position: relative;
+  min-inline-size: min(6ch, 70cqi);
+}
+
+.welcome-v2-name-editor input {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  padding-inline: inherit;
+  font: inherit;
+}
+
+.welcome-v2-name-tooltip {
+  max-inline-size: min(360px, calc(100vw - 24px));
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.welcome-v2-greeting-suffix {
+  position: relative;
+  white-space: nowrap;
+}
+
+/* The complete suffix and caret determine the line before playback starts. */
+.welcome-v2-suffix-size {
+  visibility: hidden;
+  padding-inline-end: 0.16em;
+}
+
+.welcome-v2-suffix-typing {
+  position: absolute;
+  inset: 0;
+}
+
 .welcome-v2-caret {
   display: inline-block;
   width: 0.08em;
@@ -183,15 +257,15 @@
 }
 
 .welcome-v2-emotion {
-  width: clamp(86px, 11cqi, 124px);
-  height: clamp(86px, 11cqi, 124px);
+  width: var(--welcome-v2-emotion-size);
+  height: var(--welcome-v2-emotion-size);
   opacity: 0.82;
   transform: rotate(3deg) scale(0.96);
   transition: opacity 380ms var(--welcome-v2-ease);
 }
 
 .welcome-v2-top .welcome-v2-emotion {
-  right: clamp(0px, 3cqi, 44px);
+  right: var(--welcome-v2-emotion-inset);
   top: 50%;
   transform: translateY(-38%) rotate(3deg) scale(0.96);
 }
@@ -490,13 +564,21 @@
   }
 
   .welcome-v2-top {
+    --welcome-v2-emotion-size: 56px;
     flex-basis: clamp(126px, 19vh, 164px);
+    flex-direction: column-reverse;
+    align-items: center;
+    gap: 6px;
+    padding-inline-end: 0;
   }
 
   .welcome-v2-greeting {
     text-align: center;
     justify-items: center;
-    width: 100%;
+  }
+
+  .welcome-v2-greeting-title {
+    justify-content: center;
   }
 
   .welcome-v2-middle {
@@ -507,12 +589,24 @@
     flex-basis: clamp(108px, 17vh, 146px);
   }
 
-  .welcome-v2-emotion {
-    top: -10px;
-    right: 50%;
-    width: 86px;
-    height: 86px;
-    transform: translateX(50%) rotate(2deg) scale(0.92);
+  .welcome-v2-top .welcome-v2-emotion {
+    position: static;
+    flex-shrink: 0;
+    transform: rotate(2deg) scale(0.92);
+  }
+
+  @media (max-height: 620px) {
+    .welcome-v2-top {
+      --welcome-v2-emotion-size: 28px;
+      flex-direction: row;
+      align-items: flex-end;
+    }
+
+    .welcome-v2-top .welcome-v2-emotion {
+      position: absolute;
+      top: 0;
+      right: 0;
+    }
   }
 
   .welcome-v2-deck {
