@@ -422,7 +422,7 @@ const ProvidersManager: React.FC<ProvidersManagerProps> = ({ plugins }) => {
           className="flex-1 min-w-0 flex flex-col h-full"
         >
           {!selectedDefinition ? (
-            <SettingsDetailPanel className="block overflow-y-auto rounded-none border-0 bg-transparent shadow-none dark:bg-transparent">
+            <SettingsDetailPanel className="block overflow-y-auto [scrollbar-gutter:stable] rounded-none border-0 bg-transparent shadow-none dark:bg-transparent">
               <SettingsEmptyState
                 icon={
                   <i className="ri-cloud-line text-[16px] text-gray-400 dark:text-(--app-text-muted)" />
@@ -433,7 +433,7 @@ const ProvidersManager: React.FC<ProvidersManagerProps> = ({ plugins }) => {
               />
             </SettingsDetailPanel>
           ) : (
-            <SettingsDetailPanel className="block overflow-y-auto rounded-none border-0 bg-transparent shadow-none dark:bg-transparent">
+            <SettingsDetailPanel className="block overflow-y-auto [scrollbar-gutter:stable] rounded-none border-0 bg-transparent shadow-none dark:bg-transparent">
               <ProviderConfigurations
                 plugins={plugins}
                 providerDefinition={selectedDefinition}
