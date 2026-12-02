@@ -24,7 +24,7 @@ describe('ChatInputActions store subscriptions', () => {
   let root: Root
   let commitCount: number
 
-  const renderActions = (runPhase: RunPhase = 'idle', variant: 'default' | 'baseline' | 'surface' = 'default'): void => {
+  const renderActions = (runPhase: RunPhase = 'idle', variant: 'baseline' | 'surface' = 'surface'): void => {
     root.render(
       <Profiler id="ChatInputActions" onRender={() => { commitCount += 1 }}>
         <ChatInputActions
@@ -59,7 +59,7 @@ describe('ChatInputActions store subscriptions', () => {
     useChatStore.setState(initialChatStoreState, true)
   })
 
-  for (const variant of ['default', 'baseline', 'surface'] as const) {
+  for (const variant of ['baseline', 'surface'] as const) {
     it.each([
       ['./workspaces/chat-1', 'tmp'],
       ['/app/workspaces/chat-1/', 'tmp'],

@@ -52,7 +52,7 @@ vi.mock('@renderer/infrastructure/persistence/EmotionStateRepository', () => ({
 }))
 
 import { useChatStore } from '@renderer/features/chat/state/chatStore'
-import ChatHeader, { HEADER_LEFT_LAYOUT_TRANSITION, useHeaderEmotion } from '../ChatHeader'
+import ChatHeader, { useHeaderEmotion } from '../ChatHeader'
 
 describe('ChatHeader', () => {
   let container: HTMLDivElement
@@ -133,13 +133,6 @@ describe('ChatHeader', () => {
     expect(
       container.querySelector('[data-testid="header-left-actions"]')?.getAttribute('data-layout-animation')
     ).toBe('instant')
-  })
-
-  it('uses a crisp transform-only layout transition for fullscreen events', () => {
-    expect(HEADER_LEFT_LAYOUT_TRANSITION).toEqual({
-      duration: 0.16,
-      ease: [0.23, 1, 0.32, 1]
-    })
   })
 
   it('keeps fullscreen layout changes instant when reduced motion is preferred', async () => {
@@ -235,7 +228,7 @@ describe('useHeaderEmotion', () => {
     }
   })
 
-  function Probe() {
+  function Probe(): null {
     latestEmotion = useHeaderEmotion()
     return null
   }

@@ -9,7 +9,7 @@ import {
   groupModelSelectorOptions,
   resolveChatToolbarModelSelection
 } from '../ChatToolbarModelSelector.utils'
-import ChatToolbarModelSelector, { getChatToolbarModelSelectorTriggerClassName } from '../ChatToolbarModelSelector'
+import ChatToolbarModelSelector from '../ChatToolbarModelSelector'
 
 const plugin: PluginEntity = {
   pluginId: 'openai-chat-compatible-adapter',
@@ -144,27 +144,6 @@ describe('filterModelSelectorGroups', () => {
     expect(filteredGroups[0].options.map(option => option.model.id)).toEqual(['claude-sonnet-4-5'])
   })
 })
-
-describe('getChatToolbarModelSelectorTriggerClassName', () => {
-  it('uses the graphite material tokens across surface and baseline variants', () => {
-    const surface = getChatToolbarModelSelectorTriggerClassName('surface', true)
-    const baseline = getChatToolbarModelSelectorTriggerClassName('baseline', false)
-    const selectedBaseline = getChatToolbarModelSelectorTriggerClassName('baseline', true)
-
-    expect(surface).toContain('min-w-[206px]')
-    expect(surface).toContain('max-w-[280px]')
-    expect(surface).toContain('rounded-[10px]')
-    expect(surface).toContain('dark:bg-(--chat-surface)')
-    expect(surface).toContain('dark:aria-expanded:bg-(--chat-surface-hover)')
-    expect(baseline).toContain('min-w-[206px]')
-    expect(baseline).toContain('max-w-[280px]')
-    expect(baseline).toContain('rounded-xl')
-    expect(baseline).toContain('dark:bg-(--app-surface)')
-    expect(baseline).toContain('dark:hover:bg-(--app-surface-hover)')
-    expect(selectedBaseline).toContain('dark:bg-(--app-surface-hover)')
-  })
-})
-
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
 

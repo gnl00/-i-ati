@@ -24,7 +24,7 @@ shared, infrastructure, and development boundaries.
 | `features/` | Complete user-facing capabilities with colocated UI, state, hooks, services, and tests |
 | `shared/` | Stable UI primitives, reusable components, assets, providers, contracts, hooks, libraries, and logging |
 | `infrastructure/` | Electron IPC clients, renderer persistence adapters, application configuration orchestration, and renderer tool bridges |
-| `dev/` | Dormant test pages and visual experiments excluded from production composition |
+| `dev/` | Standalone design prototypes excluded from production composition |
 
 `main.tsx` is the renderer entry point. It initializes logging and the shared
 application configuration store, injects runtime state accessors into renderer

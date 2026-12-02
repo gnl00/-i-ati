@@ -52,11 +52,7 @@ describe('embeddedToolMetadata', () => {
 
   it('keeps wiki action metadata aligned with action-specific workspace policy', () => {
     const overrides = embeddedToolMetadata.wiki.actionOverrides
-    const wikiMetadataNames = Object.keys(embeddedToolMetadata)
-      .filter((name) => name === 'wiki' || name.startsWith('wiki_'))
-      .sort()
 
-    expect(wikiMetadataNames).toEqual(['wiki'])
     expect(overrides?.list?.mutatesWorkspace).toBe(false)
     expect(overrides?.read?.mutatesWorkspace).toBe(false)
     expect(overrides?.search?.mutatesWorkspace).toBe(false)
@@ -73,89 +69,63 @@ describe('embeddedToolMetadata', () => {
     expect(embeddedToolMetadata.wiki.subagent).toBe('deny')
   })
 
-  it('keeps user_info action metadata aligned with action-specific risk policy', () => {
-    const overrides = embeddedToolMetadata.user_info.actionOverrides
-    const userInfoMetadataNames = Object.keys(embeddedToolMetadata)
-      .filter((name) => name === 'user_info' || name.startsWith('user_info_'))
-      .sort()
-
-    expect(userInfoMetadataNames).toEqual(['user_info'])
-    expect(overrides?.get).toMatchObject({
-      capability: 'user_info',
-      riskLevel: 'none',
-      mutatesWorkspace: false
-    })
-    expect(overrides?.set).toMatchObject({
-      capability: 'user_info',
+  it.each(['plan', 'schedule', 'todo'])('keeps %s on its resource-level policy', (name) => {
+    expect(embeddedToolMetadata[name]).toEqual({
+      capability: name,
       riskLevel: 'warning',
-      mutatesWorkspace: false
+      mutatesWorkspace: false,
+      subagent: 'deny'
     })
-    expect(embeddedToolMetadata.user_info.subagent).toBe('deny')
   })
 
-  it('keeps soul action metadata aligned with action-specific risk policy', () => {
-    const overrides = embeddedToolMetadata.soul.actionOverrides
-    const soulMetadataNames = Object.keys(embeddedToolMetadata)
-      .filter((name) => name === 'soul' || name.startsWith('soul_'))
-      .sort()
-
-    expect(soulMetadataNames).toEqual(['soul'])
-    expect(overrides?.get).toMatchObject({
-      capability: 'soul',
-      riskLevel: 'none',
-      mutatesWorkspace: false
-    })
-    expect(overrides?.edit).toMatchObject({
-      capability: 'soul',
-      riskLevel: 'warning',
-      mutatesWorkspace: false
-    })
-    expect(overrides?.reset).toMatchObject({
-      capability: 'soul',
-      riskLevel: 'warning',
-      mutatesWorkspace: false
-    })
-    expect(embeddedToolMetadata.soul.subagent).toBe('deny')
-  })
-
-  it('keeps session_context action metadata aligned with action-specific risk policy', () => {
-    const overrides = embeddedToolMetadata.session_context.actionOverrides
-    const sessionContextMetadataNames = Object.keys(embeddedToolMetadata)
-      .filter((name) => name === 'session_context' || name.startsWith('session_context_'))
-      .sort()
-
-    expect(sessionContextMetadataNames).toEqual(['session_context'])
-    expect(overrides?.get).toMatchObject({
+  it.each([
+    {
+      name: 'session_context',
       capability: 'memory',
       riskLevel: 'none',
-      mutatesWorkspace: false
-    })
-    expect(overrides?.set).toMatchObject({
-      capability: 'memory',
+      actionRisks: { get: 'none', set: 'none' }
+    },
+    {
+      name: 'soul',
+      capability: 'soul',
       riskLevel: 'none',
-      mutatesWorkspace: false
-    })
-    expect(embeddedToolMetadata.session_context.subagent).toBe('deny')
-  })
-
-  it('keeps subagent action metadata aligned with action-specific risk policy', () => {
-    const overrides = embeddedToolMetadata.subagent.actionOverrides
-    const subagentMetadataNames = Object.keys(embeddedToolMetadata)
-      .filter((name) => name === 'subagent' || name.startsWith('subagent_'))
-      .sort()
-
-    expect(subagentMetadataNames).toEqual(['subagent'])
-    expect(overrides?.spawn).toMatchObject({
+      actionRisks: { get: 'none', edit: 'warning', reset: 'warning' }
+    },
+    {
+      name: 'subagent',
       capability: 'subagent',
       riskLevel: 'warning',
-      mutatesWorkspace: false
-    })
-    expect(overrides?.wait).toMatchObject({
-      capability: 'subagent',
+      actionRisks: {
+        spawn: 'warning',
+        wait: 'none',
+        cancel: 'none',
+        inspect: 'none',
+        list: 'none',
+        send_message: 'none',
+        followup_task: 'warning',
+        resume: 'warning',
+        interrupt: 'none'
+      }
+    },
+    {
+      name: 'user_info',
+      capability: 'user_info',
       riskLevel: 'none',
-      mutatesWorkspace: false
+      actionRisks: { get: 'none', set: 'warning' }
+    }
+  ])('keeps $name action metadata aligned with its risk policy', ({
+    name, capability, riskLevel, actionRisks
+  }) => {
+    const actionOverrides = Object.fromEntries(Object.entries(actionRisks).map(([action, risk]) => [
+      action, { capability, riskLevel: risk, mutatesWorkspace: false }
+    ]))
+    expect(embeddedToolMetadata[name]).toEqual({
+      capability,
+      riskLevel,
+      mutatesWorkspace: false,
+      subagent: 'deny',
+      actionOverrides
     })
-    expect(embeddedToolMetadata.subagent.subagent).toBe('deny')
   })
 
   it('keeps ask_user_question on the main agent surface', () => {

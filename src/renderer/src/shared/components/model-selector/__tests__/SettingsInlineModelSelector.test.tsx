@@ -4,10 +4,7 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import {
-  isModelSelectorOptionSelected,
-  settingsModelSelectorClassNames
-} from '../BaseModelSelector'
+import { isModelSelectorOptionSelected } from '../BaseModelSelector'
 import SettingsInlineModelSelector from '../SettingsInlineModelSelector'
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
@@ -52,28 +49,6 @@ describe('SettingsInlineModelSelector', () => {
       root.unmount()
     })
     container.remove()
-  })
-
-  it('keeps the settings variant on semantic graphite surfaces', () => {
-    expect(settingsModelSelectorClassNames.content).toContain(
-      'w-[min(380px,calc(100vw-2rem))]'
-    )
-    expect(settingsModelSelectorClassNames.content).toContain(
-      'dark:bg-(--app-surface-raised)'
-    )
-    expect(settingsModelSelectorClassNames.content).toContain(
-      'dark:backdrop-blur-xl'
-    )
-    expect(settingsModelSelectorClassNames.command).toContain(
-      'dark:[&_[cmdk-input-wrapper]]:bg-(--app-surface-inset)'
-    )
-    expect(settingsModelSelectorClassNames.group).toContain(
-      '**:[[cmdk-group-heading]]:sticky'
-    )
-    expect(settingsModelSelectorClassNames.item).toContain(
-      'dark:data-[selected=true]:bg-(--app-surface-hover)'
-    )
-    expect(settingsModelSelectorClassNames.visionIcon).not.toContain('animate-')
   })
 
   it('matches the current option by both account and model', () => {

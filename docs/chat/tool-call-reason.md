@@ -31,7 +31,7 @@ The renderer reads tool-call reasons at the tool row level:
 
 - `src/renderer/src/features/chat/message/assistant-message/model/toolCallReason.ts` exposes `getReasonFromToolCall(segment)`.
 - `getReasonFromToolCall` reads `tool_call_reason` from object args and JSON string args, trims the value, and returns a visible reason for non-empty strings.
-- `ToolCallTriggerContent` calls `getReasonFromToolCall` and renders the reason beside the tool name when width permits, with a stacked narrow-width layout.
+- `ToolCallTriggerContent` calls `getReasonFromToolCall` and renders a single-line reason that truncates to fit the tool row.
 - `ToolCallInspectorDetails` filters `tool_call_reason` from the Parameters section through `filterDisplayParamEntries`.
 - Summary parameter components receive filtered entries, so the synthetic reason field stays out of normal tool parameters.
 - `ToolCallGroup` uses the same `ToolCallTriggerContent` for every row and keeps one inline detail region expanded.
@@ -46,13 +46,6 @@ The renderer reads tool-call reasons at the tool row level:
 
 Streaming updates can add `tool_call_reason` while a tool call remains `pending`. `areToolCallSegmentsEqual` compares the extracted reason from the previous and next segments, so memoized tool rows re-render when a streamed args patch adds or changes the reason.
 
-## Development Preview
-
-- `src/renderer/src/dev/test-pages/ToolCallReasonHistoryTestPage.tsx` is a row-level reason scenarios fixture for fast reason switching and history-style mock states.
-- The assistant-message test pages under `src/renderer/src/dev/test-pages` include mocked tool-call rows with `tool_call_reason` for layout and wrapping checks.
-
-Both pages are kept as reusable test fixtures under `src/renderer/src/dev/test-pages`.
-
 ## Tests
 
 Key coverage:
@@ -64,3 +57,10 @@ Key coverage:
 - Renderer extraction: `src/renderer/src/features/chat/message/assistant-message/__tests__/toolCallReason.test.ts`
 - Row-level tool result rendering and filtering: `src/renderer/src/features/chat/message/assistant-message/__tests__/ToolCallResult.test.tsx`
 - Grouped tool row rendering: `src/renderer/src/features/chat/message/assistant-message/__tests__/ToolCallGroup.test.tsx`
+
+For manual layout verification, run a chat in Electron that makes several tool
+calls with distinct reasons, including one long reason and a failed call. Check
+the live rows and reopen the saved chat to check the same rows in history. At
+normal and compact window widths in Light and Dark, each reason should stay on
+its tool row. Long reasons truncate in the row, and the full text wraps in the
+Tools inspector header.

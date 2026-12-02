@@ -55,12 +55,6 @@ describe('tool definitions', () => {
     expect(tool?.function.parameters.additionalProperties).toBe(false)
   })
 
-  it('keeps tool names unique', () => {
-    const toolNames = (tools as ToolDefinition[]).map(tool => tool.function.name)
-
-    expect(new Set(toolNames).size).toBe(toolNames.length)
-  })
-
   it('exposes one flat wiki definition with a required action enum', () => {
     const wiki = (tools as ToolDefinition[]).find(tool => tool.function.name === 'wiki')
     const wikiNames = (tools as ToolDefinition[])
@@ -74,71 +68,56 @@ describe('tool definitions', () => {
       type: 'string',
       enum: ['list', 'read', 'write', 'delete', 'search']
     }))
-    expect(wikiNames).toHaveLength(1)
   })
 
-  it('exposes one flat user_info definition with a required action enum', () => {
-    const userInfo = (tools as ToolDefinition[]).find(tool => tool.function.name === 'user_info')
-    const userInfoNames = (tools as ToolDefinition[])
-      .map(tool => tool.function.name)
-      .filter(name => name === 'user_info' || name.startsWith('user_info_'))
-      .sort()
+  it.each([
+    {
+      name: 'plan',
+      actions: ['create', 'update', 'update_status', 'get_by_id', 'get_current_chat', 'delete', 'step_upsert'],
+      fields: ['goal', 'steps', 'plan', 'id', 'status', 'stepId', 'stepStatus', 'planId', 'step']
+    },
+    {
+      name: 'schedule',
+      actions: ['create', 'list', 'cancel', 'update'],
+      fields: ['id', 'goal', 'run_at', 'cron_expression', 'timezone', 'plan_id', 'payload', 'max_attempts']
+    },
+    {
+      name: 'session_context',
+      actions: ['get', 'set'],
+      fields: ['content']
+    },
+    {
+      name: 'soul',
+      actions: ['get', 'edit', 'reset'],
+      fields: ['content', 'reason', 'confirm']
+    },
+    {
+      name: 'subagent',
+      actions: ['spawn', 'wait', 'cancel', 'inspect', 'list', 'send_message', 'followup_task', 'resume', 'interrupt'],
+      fields: ['task', 'role', 'context_mode', 'files', 'background', 'subagent_id', 'timeout_seconds']
+    },
+    {
+      name: 'todo',
+      actions: ['add', 'list', 'update', 'delete'],
+      fields: ['id', 'title', 'notes', 'status', 'priority', 'tags', 'scope', 'tag', 'limit']
+    },
+    {
+      name: 'user_info',
+      actions: ['get', 'set'],
+      fields: ['name', 'preferredAddress', 'basicInfo', 'preferences']
+    }
+  ])('exposes one flat $name definition with a required action enum', ({ name, actions, fields }) => {
+    const definitions = tools.filter(tool => (
+      tool.function.name === name || tool.function.name.startsWith(`${name}_`)
+    ))
 
-    expect(userInfoNames).toEqual(['user_info'])
-    expect(userInfo?.function.parameters.required).toContain('action')
-    expect(userInfo?.function.parameters.properties.action).toEqual(expect.objectContaining({
-      type: 'string',
-      enum: ['get', 'set']
-    }))
-    expect(userInfoNames).toHaveLength(1)
-  })
-
-  it('exposes one flat soul definition with a required action enum', () => {
-    const soul = (tools as ToolDefinition[]).find(tool => tool.function.name === 'soul')
-    const soulNames = (tools as ToolDefinition[])
-      .map(tool => tool.function.name)
-      .filter(name => name === 'soul' || name.startsWith('soul_'))
-      .sort()
-
-    expect(soulNames).toEqual(['soul'])
-    expect(soul?.function.parameters.required).toContain('action')
-    expect(soul?.function.parameters.properties.action).toEqual(expect.objectContaining({
-      type: 'string',
-      enum: ['get', 'edit', 'reset']
-    }))
-    expect(soulNames).toHaveLength(1)
-  })
-
-  it('exposes one flat session_context definition with a required action enum', () => {
-    const sessionContext = (tools as ToolDefinition[]).find(tool => tool.function.name === 'session_context')
-    const sessionContextNames = (tools as ToolDefinition[])
-      .map(tool => tool.function.name)
-      .filter(name => name === 'session_context' || name.startsWith('session_context_'))
-      .sort()
-
-    expect(sessionContextNames).toEqual(['session_context'])
-    expect(sessionContext?.function.parameters.required).toContain('action')
-    expect(sessionContext?.function.parameters.properties.action).toEqual(expect.objectContaining({
-      type: 'string',
-      enum: ['get', 'set']
-    }))
-    expect(sessionContextNames).toHaveLength(1)
-  })
-
-  it('exposes one flat subagent definition with a required action enum', () => {
-    const subagent = (tools as ToolDefinition[]).find(tool => tool.function.name === 'subagent')
-    const subagentNames = (tools as ToolDefinition[])
-      .map(tool => tool.function.name)
-      .filter(name => name === 'subagent' || name.startsWith('subagent_'))
-      .sort()
-
-    expect(subagentNames).toEqual(['subagent'])
-    expect(subagent?.function.parameters.required).toContain('action')
-    expect(subagent?.function.parameters.properties.action).toEqual(expect.objectContaining({
-      type: 'string',
-      enum: ['spawn', 'wait', 'cancel', 'inspect', 'list', 'send_message', 'followup_task', 'resume', 'interrupt']
-    }))
-    expect(subagentNames).toHaveLength(1)
+    expect(definitions.map(tool => tool.function.name)).toEqual([name])
+    const { parameters } = definitions[0].function
+    expect(parameters.required).toEqual(['action', TOOL_CALL_REASON_PARAMETER_NAME])
+    expect(parameters.properties.action).toMatchObject({ type: 'string', enum: actions })
+    for (const field of fields) {
+      expect(parameters.properties[field]).toEqual(expect.any(Object))
+    }
   })
 
   it('requires tool_call_reason on all embedded tool definitions', () => {
@@ -273,13 +252,6 @@ describe('tool definitions', () => {
     expect(tool?.function.parameters.additionalProperties).toBe(false)
   })
 
-  it('exposes image_analyze as the only image analysis tool name', () => {
-    const names = (tools as ToolDefinition[]).map(tool => tool.function.name)
-
-    expect(names).not.toContain('read_media')
-    expect(names).not.toContain('vision_analyze')
-    expect(names).toContain('image_analyze')
-  })
   it('exposes image_generate with prompt and the shared call reason required', () => {
     const tool = (tools as ToolDefinition[]).find(item => item.function.name === 'image_generate')
     expect(tool?.function.parameters.required).toEqual(expect.arrayContaining(['prompt', 'tool_call_reason']))

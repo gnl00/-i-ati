@@ -419,48 +419,20 @@ toolCompactor exists?
    For noisy tool outputs, keep pass/fail, paths, counts, ids, errors, and excerpts needed for decisions.
 ```
 
-## 压缩观测方法
+## 压缩回归测试
 
-新增手动观测测试：
-
-```text
-src/main/orchestration/chat/maintenance/__tests__/CompressionObservation.observe.test.ts
-```
-
-默认执行时该测试会 skip，避免常规测试读取真实数据库或调用真实模型。
-
-手动观测命令：
+自动化测试覆盖压缩边界、压缩输入构造和执行流程，可使用测试数据在本地运行。
 
 ```bash
-RUN_COMPRESSION_OBSERVATION=1 \
-COMPRESSION_OBSERVATION_PROVIDER_NAME=Xiaomi \
-COMPRESSION_OBSERVATION_MODEL_ID=mimo-v2.5 \
-pnpm exec vitest run src/main/orchestration/chat/maintenance/__tests__/CompressionObservation.observe.test.ts --reporter=verbose
+pnpm exec vitest run \
+  src/main/orchestration/chat/maintenance/__tests__/MessageCompressionService.test.ts \
+  src/main/orchestration/chat/maintenance/__tests__/CompressionTranscriptBuilder.test.ts \
+  src/main/orchestration/chat/maintenance/__tests__/CompressionExecutionService.test.ts
 ```
 
-可选参数：
+## 2026-05-14 压缩观测记录
 
-```text
-COMPRESSION_OBSERVATION_DB_PATH=/path/to/chat.db
-COMPRESSION_OBSERVATION_ACCOUNT_ID=<provider_accounts.id>
-COMPRESSION_OBSERVATION_PROVIDER_NAME=<provider_definitions.display_name>
-COMPRESSION_OBSERVATION_MODEL_ID=<provider_models.model_id>
-```
-
-观测逻辑：
-
-```text
-1. 读取真实 chat.db 中 update_time 最新的 3 个 chat。
-2. 读取每个 chat 的 messages 和 active compressed_summaries。
-3. 使用 MessageCompressionService.analyzeCompressionStrategy() 计算压缩边界。
-4. 输出 chatUuid、message count、active summary count、messagesToCompress、messagesToKeep、model。
-5. 如果当前策略会触发压缩，生成 incremental_compression_preview。
-6. 如果当前策略不触发压缩但已有 active summary，输出 existing_active_summary。
-7. 如果当前策略不触发压缩且没有 active summary，生成 full_range_preview。
-8. 测试以 readonly 方式读取数据库，不写入 compressed_summaries。
-```
-
-2026-05-14 使用 Xiaomi / `mimo-v2.5` 观测结果：
+当时对 SQLite 会话库中最近更新的 3 个会话做了只读采样，使用 Xiaomi / `mimo-v2.5` 生成摘要预览并记录已有摘要的内容。
 
 ```text
 1. ECS服务器ID查询命令

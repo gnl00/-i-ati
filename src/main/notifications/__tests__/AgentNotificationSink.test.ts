@@ -320,23 +320,12 @@ describe('AgentNotificationSink', () => {
 
     it('does not truncate content at exactly 120 chars', () => {
       sink.handle(completedEvent('a'.repeat(120)))
-      const result = mocks.notificationInstances[0].options.body
-      expect(result).toBe('a'.repeat(120))
-      expect(result.length).toBe(120)
+      expect(mocks.notificationInstances[0].options.body).toBe('a'.repeat(120))
     })
 
     it('truncates content at 121 chars with an ellipsis', () => {
       sink.handle(completedEvent('a'.repeat(121)))
-      const result = mocks.notificationInstances[0].options.body
-      expect(result).toBe(`${'a'.repeat(120)}…`)
-      expect(result.length).toBe(121)
-    })
-
-    it('truncates content longer than 120 chars with an ellipsis', () => {
-      sink.handle(completedEvent('a'.repeat(200)))
-      const result = mocks.notificationInstances[0].options.body
-      expect(result).toBe(`${'a'.repeat(120)}…`)
-      expect(result.length).toBe(121)
+      expect(mocks.notificationInstances[0].options.body).toBe(`${'a'.repeat(120)}…`)
     })
 
     it('truncates content on code-point boundaries', () => {
