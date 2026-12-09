@@ -6,15 +6,29 @@ import {
 } from '../userInfo'
 
 describe('buildUserInfoPrompt', () => {
-  it('keeps policy free of runtime user profile values', () => {
+  it('keeps policy static, non-blocking, and free of runtime user profile values', () => {
     const prompt = buildUserInfoSystemPrompt()
 
     expect(prompt).toContain('<user_info_system>')
-    expect(prompt).toContain('global state conflict order')
-    expect(prompt).toContain('If user_info_context shows `preferredAddress` is missing')
-    expect(prompt).toContain('`user_info` (action: set)')
+    expect(prompt).toContain('global conflict priority')
+    expect(prompt).toContain('`user_info`')
+    expect(prompt).not.toContain('pause normal response flow')
     expect(prompt).not.toContain('Gn')
     expect(prompt).not.toContain('ati_bot')
+  })
+
+  it('adds a non-blocking onboarding hint only when preferredAddress is missing in interactive runs', () => {
+    const interactiveMissing = buildUserInfoContextContent({}, { interactiveInputAvailable: true })
+    const nonInteractiveMissing = buildUserInfoContextContent({}, { interactiveInputAvailable: false })
+    const interactivePresent = buildUserInfoContextContent(
+      { preferredAddress: 'Gn' },
+      { interactiveInputAvailable: true }
+    )
+
+    expect(interactiveMissing).toContain('<onboarding_hint>')
+    expect(interactiveMissing).toContain('Answer the user\'s request first')
+    expect(nonInteractiveMissing).not.toContain('<onboarding_hint>')
+    expect(interactivePresent).not.toContain('<onboarding_hint>')
   })
 
   it('renders user profile and Telegram runtime data in user_info_context', () => {

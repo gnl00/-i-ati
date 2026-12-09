@@ -1,5 +1,5 @@
 import { MESSAGE_SOURCE } from '@shared/messages/messageSources'
-import { escapeXmlText, xmlSelfClosingTag, xmlTag } from '@shared/utils/xml'
+import { xmlSelfClosingTag, xmlTag } from '@shared/utils/xml'
 
 export type LoadedSkillContent = {
   name: string
@@ -21,10 +21,6 @@ export const buildLoadedSkillsContextContent = (skills: LoadedSkillContent[]): s
   return xmlTag('loaded_skills_context', [
     '',
     ...loadedSkills.map(buildSkillNode),
-    xmlTag(
-      'instruction',
-      escapeXmlText('Use an active skill only when relevant. If you need its instructions and they are absent from the current context, call load_skill; it returns SKILL.md even when already active. Reuse instructions already present without rereading them.')
-    ),
     ''
   ].join('\n'))
 }

@@ -12,10 +12,14 @@ export class UserInfoPromptProvider {
     return buildUserInfoSystemPrompt()
   }
 
-  async buildContext(config?: IAppConfig): Promise<ChatMessage> {
+  async buildContext(
+    config?: IAppConfig,
+    options?: { interactiveInputAvailable?: boolean }
+  ): Promise<ChatMessage> {
     const record = await UserInfoService.getUserInfo()
     const content = buildUserInfoContextContent(record.info, {
-      telegram: this.buildTelegramRuntime(config)
+      telegram: this.buildTelegramRuntime(config),
+      interactiveInputAvailable: options?.interactiveInputAvailable
     })
 
     return {

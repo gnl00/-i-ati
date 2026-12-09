@@ -4,7 +4,7 @@ export const emotionTools = [
     type: 'function',
     function: {
       name: 'emotion_report',
-      description: 'Call exactly once per user turn to score observable user behavior. Use signed deltas only; the runtime computes the resulting emotion state.',
+      description: 'Call at most once per user turn when observable user behavior carries a non-neutral emotional stimulus (skip for neutral turns). Use signed deltas only; the runtime computes the resulting emotion state.',
       parameters: {
         type: 'object',
         properties: {

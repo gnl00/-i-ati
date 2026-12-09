@@ -10,7 +10,7 @@ describe('buildSkillsPrompt', () => {
     const prompt = buildSkillsPrompt(
       [{ name: 'pdf-processing', description: 'Handle PDFs.' }]
     )
-    expect(prompt).toContain('## Skills')
+    expect(prompt).toContain('## Available Skills')
     expect(prompt).toContain('- pdf-processing: Handle PDFs.')
   })
 

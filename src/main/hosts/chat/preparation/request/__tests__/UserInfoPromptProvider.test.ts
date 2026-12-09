@@ -32,7 +32,7 @@ describe('UserInfoPromptProvider', () => {
     const prompt = await provider.build()
 
     expect(prompt).toContain('<user_info_system>')
-    expect(prompt).toContain('global state conflict order')
+    expect(prompt).toContain('global conflict priority')
     expect(prompt).not.toContain('ati_bot')
   })
 
@@ -71,5 +71,23 @@ describe('UserInfoPromptProvider', () => {
     expect(message.content).toContain('"botUsername": "ati_bot"')
     expect(message.content).toContain('"botId": "123456"')
     expect(message.content).toContain('"proactiveMessagingAvailable": true')
+    expect(message.content).not.toContain('<onboarding_hint>')
+  })
+
+  it('includes a non-blocking onboarding hint only for interactive runs missing preferredAddress', async () => {
+    getUserInfoMock.mockResolvedValue({
+      info: {},
+      isEmpty: true,
+      exists: false,
+      filePath: '/tmp/user-info.json'
+    })
+    getConfigMock.mockReturnValue({})
+
+    const provider = new UserInfoPromptProvider()
+    const interactiveMessage = await provider.buildContext(undefined, { interactiveInputAvailable: true })
+    const nonInteractiveMessage = await provider.buildContext(undefined, { interactiveInputAvailable: false })
+
+    expect(interactiveMessage.content).toContain('<onboarding_hint>')
+    expect(nonInteractiveMessage.content).not.toContain('<onboarding_hint>')
   })
 })

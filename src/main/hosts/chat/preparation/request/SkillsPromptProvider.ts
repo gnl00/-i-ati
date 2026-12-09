@@ -17,7 +17,7 @@ export class SkillsPromptProvider {
         return ''
       }
 
-      return buildSkillsSystemPrompt(skillsContext, availableSkills)
+      return buildSkillsSystemPrompt(skillsContext)
     } catch (error) {
       console.warn('[Skills] Failed to build skills prompt:', error)
       return ''

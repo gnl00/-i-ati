@@ -8,6 +8,7 @@ type PromptTelegramHostInfo = {
 
 type UserInfoRuntime = {
   telegram?: PromptTelegramHostInfo
+  interactiveInputAvailable?: boolean
 }
 
 type UserInfoContextSnapshot = {
@@ -59,15 +60,13 @@ const hasTelegramRuntimeInfo = (telegram?: PromptTelegramHostInfo): boolean => B
   || telegram?.mode
 )
 
+const PREFERRED_ADDRESS_ONBOARDING_HINT =
+  'preferredAddress is unset. Answer the user\'s request first; if natural, briefly ask how they prefer to be addressed, and skip further prompts if they decline.'
+
 export const buildUserInfoSystemPrompt = (): string => [
   '<user_info_system>',
-  '- Treat `user_info_context` as stable profile facts and preferences according to the global state conflict order.',
-  '- Keep missing fields unknown. Record stable profile facts and preferences only when the user provides them clearly.',
-  '- When stable profile information changes, call `user_info` (action: set) with the complete best-known profile so unchanged fields remain intact.',
-  '- If user_info_context shows `preferredAddress` is missing, pause normal response flow and ask how the user prefers to be addressed before answering substantive questions.',
-  '- After learning the preferred address, call `user_info` (action: set) immediately with the complete best-known profile.',
-  '- Defer the preferred-address gate for urgent or safety-related requests, an explicit request to handle the task first, or a clear refusal to provide profile information.',
-  '- Treat a refusal as settled and continue without repeated profile requests.',
+  '- Treat `<user_info_context>` as stable user profile facts under the global conflict priority; keep missing fields unknown.',
+  '- Update via `user_info` only when the user clearly shares or changes stable profile facts, preserving unchanged fields.',
   '</user_info_system>'
 ].join('\n')
 
@@ -76,6 +75,7 @@ export const buildUserInfoContextContent = (
   runtime?: UserInfoRuntime
 ): string => {
   const telegram = runtime?.telegram
+  const preferredAddressMissing = !hasPreferredAddress(info)
   const snapshot: UserInfoContextSnapshot = {
     profile: {
       name: normalizeValue(info?.name),
@@ -85,7 +85,7 @@ export const buildUserInfoContextContent = (
     },
     completeness: {
       hasCoreUserInfo: hasCoreUserInfo(info),
-      hasPreferredAddress: hasPreferredAddress(info)
+      hasPreferredAddress: !preferredAddressMissing
     },
     telegram: hasTelegramRuntimeInfo(telegram)
       ? {
@@ -101,6 +101,9 @@ export const buildUserInfoContextContent = (
   return [
     '<user_info_context>',
     JSON.stringify(snapshot, null, 2),
+    ...(runtime?.interactiveInputAvailable && preferredAddressMissing
+      ? [`<onboarding_hint>${PREFERRED_ADDRESS_ONBOARDING_HINT}</onboarding_hint>`]
+      : []),
     '</user_info_context>'
   ].join('\n')
 }

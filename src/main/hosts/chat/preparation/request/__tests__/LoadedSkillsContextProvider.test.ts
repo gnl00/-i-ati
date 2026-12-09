@@ -49,9 +49,7 @@ describe('LoadedSkillsContextProvider', () => {
       '<skill name="frontend-design" path="/Users/gnl/.agents/skills/frontend-design/SKILL.md" />'
     )
     expect(message?.content).toContain('<skill name="hunt" />')
-    expect(message?.content).toContain(
-      'Use an active skill only when relevant.'
-    )
+    expect(message?.content).not.toContain('<instruction>')
     expect(message?.content).not.toContain('Use frontend workflow.')
     expect(SkillService.listSkills).toHaveBeenCalledOnce()
     expect(SkillService.getSkillContent).not.toHaveBeenCalled()

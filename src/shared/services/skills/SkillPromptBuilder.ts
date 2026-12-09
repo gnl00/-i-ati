@@ -5,16 +5,13 @@ export const buildSkillsPrompt = (
     return ''
   }
 
-  const lines: string[] = ['<skills_context>', '## Skills']
+  const lines: string[] = ['<skills_context>', '## Available Skills']
 
-  if (availableSkills.length > 0) {
-    lines.push('', '### Available Skills')
-    for (const skill of availableSkills) {
-      const allowedTools = skill.allowedTools && skill.allowedTools.length > 0
-        ? ` (allowed-tools: ${skill.allowedTools.join(' ')})`
-        : ''
-      lines.push(`- ${skill.name}: ${skill.description}${allowedTools}`)
-    }
+  for (const skill of availableSkills) {
+    const allowedTools = skill.allowedTools && skill.allowedTools.length > 0
+      ? ` (allowed-tools: ${skill.allowedTools.join(' ')})`
+      : ''
+    lines.push(`- ${skill.name}: ${skill.description}${allowedTools}`)
   }
 
   lines.push('</skills_context>')

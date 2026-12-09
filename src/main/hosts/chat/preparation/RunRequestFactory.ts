@@ -83,7 +83,9 @@ export class RunRequestFactory {
       await abortableWait(() => Promise.all([
         this.systemPromptComposer.compose(emotionEnabled, parts => { systemPromptParts = parts }),
         this.loadedSkillsContextProvider.build(environment.chat.id),
-        this.userInfoPromptProvider.buildContext(config),
+        this.userInfoPromptProvider.buildContext(config, {
+          interactiveInputAvailable: toolConditions.interactiveInputAvailable
+        }),
         this.knowledgebaseContextProvider.build(currentQuery, signal, config),
         this.awakeContextProvider.build({
           signal,
