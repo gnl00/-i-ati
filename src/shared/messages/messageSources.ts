@@ -14,7 +14,9 @@ export const MESSAGE_SOURCE = {
   AVAILABLE_IMAGES_CONTEXT: 'available_images_context',
   COMPRESSION_SUMMARY: 'compression_summary',
   RUN_STOPPED: 'run_stopped',
-  VISION_OBSERVATION: 'vision_observation'
+  VISION_OBSERVATION: 'vision_observation',
+  SUBAGENT_NOTIFICATION: 'subagent_notification',
+  CONTEXT_WATERMARK: 'context_watermark'
 } as const
 
 export type MessageSource = typeof MESSAGE_SOURCE[keyof typeof MESSAGE_SOURCE]
@@ -30,7 +32,9 @@ export const HIDDEN_MESSAGE_SOURCES = new Set<string>([
   MESSAGE_SOURCE.AVAILABLE_IMAGES_CONTEXT,
   MESSAGE_SOURCE.COMPRESSION_SUMMARY,
   MESSAGE_SOURCE.RUN_STOPPED,
-  MESSAGE_SOURCE.VISION_OBSERVATION
+  MESSAGE_SOURCE.VISION_OBSERVATION,
+  MESSAGE_SOURCE.SUBAGENT_NOTIFICATION,
+  MESSAGE_SOURCE.CONTEXT_WATERMARK
 ])
 
 export function isInteractiveMessageSource(source?: string): boolean {

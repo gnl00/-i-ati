@@ -204,4 +204,35 @@ describe('SubagentToolsProcessor', () => {
     expect(followupMock).not.toHaveBeenCalled()
   })
 
+  it('waits on multiple subagent_ids in parallel and enforces chat ownership for every target', async () => {
+    getMock.mockImplementation((id: string) => (
+      id === 'child-a' || id === 'child-b'
+        ? { id, parent_chat_uuid: 'chat-1' }
+        : { id, parent_chat_uuid: 'other-chat' }
+    ))
+    waitMock.mockImplementation(async (id: string) => ({ id, status: 'completed', summary: `done-${id}` }))
+
+    const ok = await processSubagent(
+      { action: 'wait', subagent_ids: ['child-a', 'child-b'], timeout_seconds: 15 },
+      { chatUuid: 'chat-1' }
+    )
+    expect(ok).toMatchObject({
+      success: true,
+      message: 'All 2 subagents completed.',
+      subagents: [
+        expect.objectContaining({ id: 'child-a', status: 'completed' }),
+        expect.objectContaining({ id: 'child-b', status: 'completed' })
+      ]
+    })
+    expect(waitMock).toHaveBeenCalledTimes(2)
+
+    waitMock.mockClear()
+    const denied = await processSubagent(
+      { action: 'wait', subagent_ids: ['child-a', 'foreign-child'] },
+      { chatUuid: 'chat-1' }
+    )
+    expect(denied).toEqual({ success: false, message: 'Subagent not found in this chat.' })
+    expect(waitMock).not.toHaveBeenCalled()
+  })
+
 })

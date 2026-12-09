@@ -23,6 +23,7 @@ import type { ModelResponseParser } from './model/ModelResponseParser'
 import type { ModelStreamExecutor } from './model/ModelStreamExecutor'
 import type { LoadedSkillsTranscriptContextProvider } from './skills/LoadedSkillsTranscriptContextProvider'
 import type { SteeringMessageSource } from './steering/SteeringMessageSource'
+import type { RuntimeNotificationSource } from './notifications/RuntimeNotificationSource'
 import { DefaultAgentEventBus } from './events/AgentEventBus'
 import { DefaultAgentEventEmitter } from './events/AgentEventEmitter'
 import { DefaultAgentStepMaterializer } from './step/AgentStepMaterializer'
@@ -55,6 +56,7 @@ export interface DefaultAgentLoopDependenciesFactoryOptions {
   toolResultWorkspaceRoot?: string
   loadedSkillsTranscriptContextProvider?: LoadedSkillsTranscriptContextProvider
   steeringMessageSource?: SteeringMessageSource
+  runtimeNotificationSource?: RuntimeNotificationSource
   executeToolCalls?: DefaultToolExecutorDispatcherOptions['executeToolCalls']
   abortedResultDisposition?: DefaultToolExecutorDispatcherOptions['abortedResultDisposition']
   requestConfirmation?: DefaultToolExecutorDispatcherOptions['requestConfirmation']
@@ -102,6 +104,7 @@ export class DefaultAgentLoopDependenciesFactory implements AgentLoopDependencie
         }),
       loadedSkillsTranscriptContextProvider: this.options.loadedSkillsTranscriptContextProvider,
       steeringMessageSource: this.options.steeringMessageSource,
+      runtimeNotificationSource: this.options.runtimeNotificationSource,
       agentEventEmitter
     }
   }

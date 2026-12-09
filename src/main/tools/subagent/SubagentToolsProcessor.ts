@@ -22,7 +22,8 @@ type SubagentSpawnArgs = {
 }
 
 type SubagentWaitArgs = {
-  subagent_id: string
+  subagent_id?: string
+  subagent_ids?: string[]
   timeout_seconds?: number
   run_id?: string
   after_revision?: number
@@ -35,7 +36,7 @@ export async function processSubagent(
   context?: EmbeddedToolExecutionContext
 ): Promise<SubagentResponse> {
   const normalizedArgs = args && typeof args === 'object' && !Array.isArray(args)
-    ? { ...args } as Partial<Record<'action' | 'task' | 'role' | 'context_mode' | 'files' | 'background' | 'subagent_id' | 'timeout_seconds' | 'chat_uuid' | 'model_ref' | 'parent_submission_id' | 'permission_approval_mode' | 'run_id' | 'message_id' | 'message' | 'after_revision', unknown>>
+    ? { ...args } as Partial<Record<'action' | 'task' | 'role' | 'context_mode' | 'files' | 'background' | 'subagent_id' | 'subagent_ids' | 'timeout_seconds' | 'chat_uuid' | 'model_ref' | 'parent_submission_id' | 'permission_approval_mode' | 'run_id' | 'message_id' | 'message' | 'after_revision', unknown>>
     : {}
   const action = typeof normalizedArgs.action === 'string' ? normalizedArgs.action.trim() : ''
   if (!action) {
@@ -54,8 +55,16 @@ export async function processSubagent(
     normalizedArgs.parent_submission_id = context.submissionId
   }
   if (action !== 'spawn' && action !== 'list' && context?.chatUuid) {
-    const target = typeof normalizedArgs.subagent_id === 'string' ? subagentRunService.get(normalizedArgs.subagent_id.trim()) : null
-    if (!target || target.parent_chat_uuid !== context.chatUuid) return { success: false, message: 'Subagent not found in this chat.' }
+    if (action === 'wait' && Array.isArray(normalizedArgs.subagent_ids) && normalizedArgs.subagent_ids.length > 0) {
+      const ids = normalizedArgs.subagent_ids.filter((id): id is string => typeof id === 'string').map(id => id.trim()).filter(Boolean)
+      for (const id of ids) {
+        const target = subagentRunService.get(id)
+        if (!target || target.parent_chat_uuid !== context.chatUuid) return { success: false, message: 'Subagent not found in this chat.' }
+      }
+    } else {
+      const target = typeof normalizedArgs.subagent_id === 'string' ? subagentRunService.get(normalizedArgs.subagent_id.trim()) : null
+      if (!target || target.parent_chat_uuid !== context.chatUuid) return { success: false, message: 'Subagent not found in this chat.' }
+    }
   }
   switch (action as SubagentAction) {
     case 'list':
@@ -156,6 +165,49 @@ export async function processSubagentWait(
   args: SubagentWaitArgs,
   context?: EmbeddedToolExecutionContext
 ): Promise<SubagentWaitResponse> {
+  if (Array.isArray(args.subagent_ids) && args.subagent_ids.length > 0) {
+    const ids = Array.from(
+      new Set(
+        args.subagent_ids
+          .filter((id): id is string => typeof id === 'string')
+          .map(id => id.trim())
+          .filter(Boolean)
+      )
+    )
+    if (ids.length === 0) {
+      return { success: false, message: 'subagent_id or non-empty subagent_ids is required' }
+    }
+    const timeoutMs = clampTimeoutSeconds(args.timeout_seconds) * 1000
+    const records = await Promise.all(
+      ids.map(id => subagentRunService.wait(id, timeoutMs, ...(context?.signal ? [context.signal] : [])))
+    )
+    const missing = ids.filter((_id, index) => !records[index])
+    if (missing.length > 0) {
+      return {
+        success: false,
+        subagents: records.filter((record): record is NonNullable<typeof record> => Boolean(record)),
+        message: `Subagent not found: ${missing.join(', ')}.`
+      }
+    }
+    const resolved = records as NonNullable<typeof records[number]>[]
+    const failed = resolved.filter(record => ['failed', 'cancelled', 'interrupted'].includes(record.status))
+    const running = resolved.filter(record => !['completed', 'failed', 'cancelled', 'interrupted'].includes(record.status))
+    if (failed.length > 0) {
+      return {
+        success: false,
+        subagents: resolved,
+        message: `${resolved.length - failed.length - running.length}/${resolved.length} completed; ${failed.length} failed/stopped; ${running.length} still active.`
+      }
+    }
+    return {
+      success: true,
+      subagents: resolved,
+      message: running.length === 0
+        ? `All ${resolved.length} subagents completed.`
+        : `${resolved.length - running.length}/${resolved.length} subagents completed; ${running.length} still active.`
+    }
+  }
+
   const subagentId = typeof args.subagent_id === 'string' ? args.subagent_id.trim() : ''
   if (args.after_revision !== undefined && (!Number.isInteger(args.after_revision) || args.after_revision < 0)) return { success: false, message: 'after_revision must be a non-negative integer.' }
   if (!subagentId) {

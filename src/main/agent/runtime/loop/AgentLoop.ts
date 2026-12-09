@@ -446,8 +446,12 @@ export class DefaultAgentLoop implements AgentLoop {
         const steered =
           stepIndex + 1 < maxSteps
             ? await this.consumeSteeringMessage(context, dependencies)
-            : undefined
-        if (steered) {
+            : false
+        const notified =
+          stepIndex + 1 < maxSteps
+            ? this.consumeRuntimeNotifications(context, dependencies)
+            : false
+        if (steered || notified) {
           stepIndex += 1
           continue
         }
@@ -484,6 +488,7 @@ export class DefaultAgentLoop implements AgentLoop {
         }
         if (stepIndex + 1 < maxSteps) {
           await this.consumeSteeringMessage(context, dependencies)
+          this.consumeRuntimeNotifications(context, dependencies)
         }
         stepIndex += 1
         continue
@@ -604,6 +609,27 @@ export class DefaultAgentLoop implements AgentLoop {
     }
 
     dependencies.steeringMessageSource?.acknowledge(message.queueItemId)
+    return true
+  }
+
+  private consumeRuntimeNotifications(
+    context: ContextManager,
+    dependencies: AgentLoopDependencies
+  ): boolean {
+    const notifications = dependencies.runtimeNotificationSource?.drain() ?? []
+    if (notifications.length === 0) {
+      return false
+    }
+
+    const timestamp = dependencies.runtimeClock.now()
+    const records: ContextUserRecord[] = notifications.map((notification) => ({
+      recordId: dependencies.loopIdentityProvider.nextTranscriptRecordId(),
+      kind: 'user',
+      timestamp,
+      source: notification.source,
+      content: [...notification.content]
+    }))
+    context.append(records, timestamp)
     return true
   }
 

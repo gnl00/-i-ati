@@ -53,6 +53,11 @@ export type {
 } from '@main/agent/runtime/steering/SteeringMessageSource'
 
 export type {
+  AgentRuntimeNotification,
+  RuntimeNotificationSource
+} from '@main/agent/runtime/notifications/RuntimeNotificationSource'
+
+export type {
   LoadedSkillsTranscriptContextProvider,
   LoadedSkillsTranscriptContextProviderInput
 } from '@main/agent/runtime/skills/LoadedSkillsTranscriptContextProvider'

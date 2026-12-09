@@ -12,7 +12,7 @@ import type { StoredSubagentRun } from '@main/db/repositories/SubagentRepository
 import type { ContextSnapshot } from '@main/agent/runtime/context/ContextSnapshot'
 
 const logger = createLogger('SubagentRunService')
-export const SUBAGENT_LIMITS = { global: 4, perParent: 2, queued: 16 } as const
+export const SUBAGENT_LIMITS = { global: 8, perParent: 4, queued: 16 } as const
 
 type Job = {
   input: SubagentSpawnInput

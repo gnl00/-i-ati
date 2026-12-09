@@ -308,4 +308,35 @@ describe('ContextManager', () => {
     ).rejects.toThrow('outputReserve=1500')
     expect(measureRequest).toHaveBeenCalled()
   })
+
+  it('appends a prefix-cache-friendly user watermark message on threshold crossings when subagent tool is available', async () => {
+    const subagentSpec: AgentRequestSpec = {
+      ...spec,
+      systemPrompt: 'stable system prompt',
+      tools: [{ type: 'function', function: { name: 'subagent' } }]
+    }
+    // ~73% of 1,500-token input budget (2,000 window - 500 reserve)
+    const context = manager([user('context filler '.repeat(550))], subagentSpec)
+    const first = await context.prepare()
+    expect(first.request.systemPrompt).toBe('stable system prompt')
+    expect(first.request.messages).toHaveLength(2)
+    expect(first.request.messages[1].role).toBe('user')
+    const firstWatermark = JSON.stringify(first.request.messages[1])
+    expect(firstWatermark).toContain('<context_watermark>')
+    expect(firstWatermark).toContain('subagent')
+
+    // Calling prepare() again in the same tier does not duplicate the watermark message.
+    const second = await context.prepare()
+    expect(second.request.messages).toHaveLength(2)
+  })
+
+  it('omits context watermark user messages when the subagent tool is unavailable', async () => {
+    const context = manager([user('context filler '.repeat(350))], {
+      ...spec,
+      systemPrompt: 'stable system prompt'
+    })
+    const { request } = await context.prepare()
+    expect(request.messages).toHaveLength(1)
+    expect(JSON.stringify(request.messages)).not.toContain('<context_watermark>')
+  })
 })

@@ -25,7 +25,7 @@ Renderer mount -> validated read-only IPC snapshot -> revision-ordered store
 - 父 run 正常结束保留后台 child 和其待审批请求；最后一个 child 收尾后释放通道。
 - 父 run 的显式 Stop、失败或中断取消该次委派；单独取消 child 只取消其自己的审批。
 - runtime 使用每个 child run 的独立 AbortSignal，贯穿模型流、工具和实际命令。
-- UI 状态事件和父模型获取结果分开。结果到达不会自动启动父模型，也不会唤醒被停止的用户任务。
+- UI 状态事件和父模型获取结果分开。后台 child 终态会通过 `subagentRuntimeBridge` 向仍在运行的父 run 队列投递隐藏的 `<subagent_notification>` user 消息，在 `AgentLoop` 安全 checkpoint 注入主上下文以便父模型按需 `inspect`；若父 run 已结束，结果到达不会自动重启父模型，也不会唤醒被停止的用户任务。
 - Electron、CLI、TUI 的正常退出先停止接收新子任务，等待子任务和命令进程组收尾，再释放资源。
 
 ## 工具接口
@@ -35,7 +35,7 @@ Renderer mount -> validated read-only IPC snapshot -> revision-ordered store
 | action | 参数与语义 |
 | --- | --- |
 | spawn | task 必填，role/context_mode/files 可选；创建 child 并启动首个 run |
-| wait | subagent_id 必填；可用 run_id 锁定执行，after_revision 等待版本变化；超时或停止等待不取消 child |
+| wait | subagent_id 或 subagent_ids 必填；支持单目标或多目标并行等待，可用 run_id 锁定执行，after_revision 等待版本变化；超时或停止等待不取消 child |
 | cancel / interrupt | subagent_id 必填；可用 run_id 避免误停新执行；保留历史 |
 | inspect | subagent_id、可选 run_id；读取持久 transcript 与消息收据 |
 | list | 返回当前 chat 的最新 child 记录 |
@@ -53,7 +53,7 @@ Renderer mount -> validated read-only IPC snapshot -> revision-ordered store
 
 ## 调度和状态
 
-运行上限为全局 4、父 chat 2；无 chat 时按父 submission 分组。最多排队
+运行上限为全局 8、父 chat 4；无 chat 时按父 submission 分组。最多排队
 16 个任务。调度选择最早可执行任务，一个父组饱和时，其他父组可使用空闲槽位。
 这些限制是单 app 进程内限制，不是跨进程调度器。
 

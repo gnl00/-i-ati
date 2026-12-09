@@ -22,6 +22,7 @@ import type { LoadedSkillsTranscriptContextProvider } from '../skills/LoadedSkil
 import type { LoopIdentityProvider } from './LoopIdentityProvider'
 import type { RuntimeClock } from './RuntimeClock'
 import type { SteeringMessageSource } from '../steering/SteeringMessageSource'
+import type { RuntimeNotificationSource } from '../notifications/RuntimeNotificationSource'
 
 export interface AgentLoopDependencies {
   loopIdentityProvider: LoopIdentityProvider
@@ -36,5 +37,6 @@ export interface AgentLoopDependencies {
   toolExecutorDispatcher: ToolExecutorDispatcher
   loadedSkillsTranscriptContextProvider?: LoadedSkillsTranscriptContextProvider
   steeringMessageSource?: SteeringMessageSource
+  runtimeNotificationSource?: RuntimeNotificationSource
   agentEventEmitter: AgentEventEmitter
 }

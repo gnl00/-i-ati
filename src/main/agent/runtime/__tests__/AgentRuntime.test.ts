@@ -265,6 +265,87 @@ describe('DefaultAgentRuntime', () => {
     expect(acknowledge).toHaveBeenCalledWith('queue-1')
   })
 
+  it('injects runtime notifications as hidden user records and continues the loop without emitting steering', async () => {
+    const drain = vi
+      .fn()
+      .mockReturnValueOnce([
+        {
+          id: 'child-1:run-1:completed',
+          source: 'subagent_notification',
+          content: [{ type: 'input_text' as const, text: '<subagent_notification>\nSubagent completed.\n</subagent_notification>' }]
+        }
+      ])
+      .mockReturnValue([])
+    const emitSteeringConsumed = vi.fn(async () => undefined)
+    let callCount = 0
+    const modelStreamExecutor: ModelStreamExecutor = {
+      execute: vi.fn(async () => {
+        callCount += 1
+        return createAsyncStream([
+          {
+            kind: 'delta',
+            responseId: `resp-notify-${callCount}`,
+            model: 'test-model',
+            content: callCount === 1 ? 'Waiting for work' : 'Integrated subagent result',
+            finishReason: 'stop'
+          },
+          {
+            kind: 'final',
+            responseId: `resp-notify-${callCount}`,
+            model: 'test-model'
+          }
+        ])
+      })
+    }
+
+    const runtime = new DefaultAgentRuntime({
+      requestSpecSource,
+      runDescriptorSource,
+      loopInputBootstrapper: new DefaultLoopInputBootstrapper(),
+      runtimeInfrastructure: createDefaultRuntimeInfrastructure(),
+      agentLoop: new DefaultAgentLoop(),
+      agentLoopDependenciesFactory: new DefaultAgentLoopDependenciesFactory({
+        modelStreamExecutor,
+        runtimeNotificationSource: { drain },
+        agentEventEmitter: {
+          emitStepStarted: vi.fn(async () => undefined),
+          emitStepDelta: vi.fn(async () => undefined),
+          emitStepCompleted: vi.fn(async () => undefined),
+          emitStepFailed: vi.fn(async () => undefined),
+          emitStepAborted: vi.fn(async () => undefined),
+          emitToolAwaitingConfirmation: vi.fn(async () => undefined),
+          emitToolConfirmationDenied: vi.fn(async () => undefined),
+          emitToolExecutionStarted: vi.fn(async () => undefined),
+          emitToolExecutionOutput: vi.fn(async () => undefined),
+          emitToolExecutionCompleted: vi.fn(async () => undefined),
+          emitToolExecutionFailed: vi.fn(async () => undefined),
+          emitToolExecutionAborted: vi.fn(async () => undefined),
+          emitLoopCompleted: vi.fn(async () => undefined),
+          emitLoopFailed: vi.fn(async () => undefined),
+          emitLoopAborted: vi.fn(async () => undefined),
+          emitSteeringConsumed
+        }
+      })
+    })
+
+    const result = await runtime.run({
+      hostRequest: {
+        hostType: 'test',
+        hostRequestId: 'req-notify',
+        submittedAt: Date.now(),
+        userContent: [{ type: 'input_text', text: 'start' }]
+      }
+    })
+
+    expect(result.status).toBe('completed')
+    expect(modelStreamExecutor.execute).toHaveBeenCalledTimes(2)
+    expect(emitSteeringConsumed).not.toHaveBeenCalled()
+    expect(result.transcript.records[2]).toMatchObject({
+      kind: 'user',
+      source: 'subagent_notification'
+    })
+  })
+
   it('leaves steering queued when a completed text step exhausts the loop budget', async () => {
     const take = vi.fn(() => ({
       queueItemId: 'queue-after-budget',

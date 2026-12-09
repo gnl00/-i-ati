@@ -57,3 +57,48 @@ it('binds the prepared CLI-only model to the existing supervised parent channel'
   subagentRuntimeBridge.releaseParent(id)
   expect(subagentRuntimeBridge.getRequestSpec(id, modelRef)).toBeUndefined()
 })
+
+it('queues deduplicated terminal completion notifications for active parent runs and clears on release', () => {
+  const id = 'notify-parent'
+  subagentRuntimeBridge.register(id, {
+    emitter: { submissionId: id, setChatMeta: vi.fn(), emit: vi.fn() },
+    requester: { request: async (): Promise<{ approved: boolean }> => ({ approved: true }) },
+    cancelConfirmation: vi.fn()
+  })
+  const release = subagentRuntimeBridge.retain(id)
+
+  subagentRuntimeBridge.emitSubagentUpdated(id, {
+    id: 'child-1', run_id: 'run-1', task: 'investigate', role: 'researcher', status: 'running', created_at: 1
+  } satisfies SubagentRecord)
+  expect(subagentRuntimeBridge.drainNotifications(id)).toEqual([])
+
+  const completed: SubagentRecord = {
+    id: 'child-1',
+    run_id: 'run-1',
+    task: 'investigate',
+    role: 'researcher',
+    status: 'completed',
+    created_at: 1,
+    summary: 'Found root cause in router.',
+    artifacts: { tools_used: ['read'], files_touched: ['src/router.ts'] }
+  }
+  subagentRuntimeBridge.emitSubagentUpdated(id, completed)
+  subagentRuntimeBridge.emitSubagentUpdated(id, completed)
+
+  const drained = subagentRuntimeBridge.drainNotifications(id)
+  expect(drained).toHaveLength(1)
+  expect(drained[0].source).toBe('subagent_notification')
+  const text = drained[0].content[0].type === 'input_text' ? drained[0].content[0].text : ''
+  expect(text).toContain('subagent_id=child-1')
+  expect(text).toContain('run_id=run-1')
+  expect(text).toContain('action="inspect"')
+  expect(text).toContain('Found root cause in router.')
+  expect(subagentRuntimeBridge.drainNotifications(id)).toEqual([])
+
+  subagentRuntimeBridge.releaseParent(id)
+  subagentRuntimeBridge.emitSubagentUpdated(id, {
+    id: 'child-2', run_id: 'run-2', task: 'review', role: 'reviewer', status: 'completed', created_at: 2
+  } satisfies SubagentRecord)
+  expect(subagentRuntimeBridge.drainNotifications(id)).toEqual([])
+  release()
+})

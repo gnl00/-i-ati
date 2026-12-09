@@ -46,7 +46,8 @@ export interface SubagentSpawnResponse {
 }
 
 export interface SubagentWaitArgs {
-  subagent_id: string
+  subagent_id?: string
+  subagent_ids?: string[]
   after_revision?: number
   timeout_seconds?: number
   run_id?: string

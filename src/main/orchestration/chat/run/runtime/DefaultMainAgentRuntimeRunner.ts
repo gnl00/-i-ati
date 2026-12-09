@@ -5,6 +5,7 @@ import { HostOutputDispatcher } from '@main/hosts/shared/output/HostOutputDispat
 import { isInteractiveMessageSource } from '@shared/messages/messageSources'
 import { ToolExecutor, type ToolExecutorConfig } from '@main/agent/tools'
 import type { ToolCallProps } from '@main/agent/contracts'
+import type { AgentRuntimeNotification } from '@main/agent/contracts/HostRuntimeContracts'
 import { DefaultAgentEventBus } from '@main/agent/runtime/events/AgentEventBus'
 import type { AgentEventSink } from '@main/agent/runtime/events/AgentEventSink'
 import { DefaultAgentRuntime } from '@main/agent/runtime/AgentRuntime'
@@ -25,6 +26,7 @@ import { ChatLoadedSkillsTranscriptContextProvider } from '@main/hosts/chat/runt
 import { VisionObservationService } from '@main/hosts/chat/vision'
 import { HostRenderEventForwarder, HostRenderEventMapper } from '@main/hosts/shared/render'
 import { normalizePermissionApprovalMode } from '@tools/approval'
+import { subagentRuntimeBridge } from '@main/services/subagent/subagent-runtime-bridge'
 import { DefaultAgentRunCompletionAdapter } from './AgentRunCompletionAdapter'
 import type {
   MainAgentRuntimeRunner,
@@ -175,6 +177,10 @@ export class DefaultMainAgentRuntimeRunner implements MainAgentRuntimeRunner {
               }
             }
           : undefined,
+        runtimeNotificationSource: {
+          drain: (): AgentRuntimeNotification[] =>
+            subagentRuntimeBridge.drainNotifications(input.runInput.submissionId)
+        },
         abortedResultDisposition: 'non_terminal'
       })
     })
@@ -206,7 +212,7 @@ export class DefaultMainAgentRuntimeRunner implements MainAgentRuntimeRunner {
     )
 
     const toolExecutor = new ToolExecutor({
-      maxConcurrency: 3,
+      maxConcurrency: 4,
       allowedTools: (input.prepared.runSpec.requestSpec.tools ?? []).flatMap(tool => {
         const definition = tool as { name?: unknown; function?: { name?: unknown } } | null
         const name = definition?.name ?? definition?.function?.name

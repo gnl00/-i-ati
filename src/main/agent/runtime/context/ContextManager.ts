@@ -11,8 +11,19 @@ import { measureRequestComposition } from './RequestCompositionMetrics'
 import { RequestTokenizer, resolveContextBudget } from './RequestTokenizer'
 
 const logger = createLogger('ContextManager')
+const WATERMARK_HIGH_RATIO = 0.65
+const WATERMARK_CRITICAL_RATIO = 0.8
 const isVisibleUser = (record: ContextRecord): boolean =>
   record.kind === 'user' && (!record.source || !HIDDEN_MESSAGE_SOURCES.has(record.source))
+
+const hasSubagentTool = (tools?: unknown[]): boolean =>
+  Boolean(
+    tools?.some((tool) => {
+      if (!tool || typeof tool !== 'object') return false
+      const candidate = tool as { name?: unknown; function?: { name?: unknown } }
+      return candidate.name === 'subagent' || candidate.function?.name === 'subagent'
+    })
+  )
 
 export interface ContextManagerOptions {
   compress?: (input: ContextCompressionInput) => Promise<string>
@@ -30,6 +41,8 @@ export class ContextManager {
   private covered = 0
   private summary?: string
   private omitted = false
+  private watermarkTier: 0 | 1 | 2 = 0
+  private watermarkCount = 0
   private updatedAt: number
 
   constructor(
@@ -73,12 +86,17 @@ export class ContextManager {
     this.records.forEach((record, index) => {
       if (record.kind !== 'user') return
       if (isVisibleUser(record) && index >= this.currentUser) required.add(index)
+      if (record.source === MESSAGE_SOURCE.SUBAGENT_NOTIFICATION && index >= this.currentUser) {
+        required.add(index)
+        return
+      }
       if (record.source === MESSAGE_SOURCE.SYSTEM_PROMPT) required.add(index)
       if (
         record.source &&
         HIDDEN_MESSAGE_SOURCES.has(record.source) &&
         record.source !== MESSAGE_SOURCE.COMPRESSION_SUMMARY &&
-        record.source !== MESSAGE_SOURCE.RUN_STOPPED
+        record.source !== MESSAGE_SOURCE.RUN_STOPPED &&
+        record.source !== MESSAGE_SOURCE.CONTEXT_WATERMARK
       ) {
         contexts.set(record.source, index)
       }
@@ -139,6 +157,33 @@ export class ContextManager {
     let request = makeRequest(retained, this.summary, this.omitted || (this.covered > 0 && !this.summary))
     let measured = await measure(request)
     if (measured.tokens <= measured.budget.input) {
+      if (
+        hasSubagentTool(this.requestSpec.tools) &&
+        !measured.budget.windowUnknown &&
+        measured.budget.input > 0
+      ) {
+        const ratio = measured.tokens / measured.budget.input
+        const tier: 0 | 1 | 2 =
+          ratio >= WATERMARK_CRITICAL_RATIO ? 2 : ratio >= WATERMARK_HIGH_RATIO ? 1 : 0
+        if (tier < this.watermarkTier) {
+          this.watermarkTier = tier
+        } else if (tier > this.watermarkTier && tier !== 0) {
+          const watermark = this.watermarkNote(tier, measured.tokens, measured.budget.input)
+          const nextRequest = makeRequest(
+            [...retained, watermark],
+            this.summary,
+            this.omitted || (this.covered > 0 && !this.summary)
+          )
+          const nextMeasured = await measure(nextRequest)
+          if (nextMeasured.tokens <= nextMeasured.budget.input) {
+            this.watermarkTier = tier
+            this.records.push(watermark)
+            retained = [...retained, watermark]
+            request = nextRequest
+            measured = nextMeasured
+          }
+        }
+      }
       logger.info('context.prepared', {
         runId: this.identity.id, inputTokens: measured.tokens, inputBudget: measured.budget.input,
         outputReserve: measured.budget.output, windowUnknown: measured.budget.windowUnknown,
@@ -258,6 +303,11 @@ export class ContextManager {
     this.covered = removed.size ? Math.max(this.covered, ...removed) + 1 : this.covered
     this.omitted = omitted || !summary
     this.summary = summary
+    if (!measured.budget.windowUnknown && measured.budget.input > 0) {
+      const ratio = measured.tokens / measured.budget.input
+      this.watermarkTier =
+        ratio >= WATERMARK_CRITICAL_RATIO ? 2 : ratio >= WATERMARK_HIGH_RATIO ? 1 : 0
+    }
     const finalMeasurement = measured
     logger.info('context.prepared', {
       runId: this.identity.id,
@@ -284,6 +334,26 @@ export class ContextManager {
       timestamp: this.updatedAt,
       source: MESSAGE_SOURCE.COMPRESSION_SUMMARY,
       content: [{ type: 'input_text', text }]
+    }
+  }
+
+  private watermarkNote(tier: 1 | 2, inputTokens: number, inputBudget: number): ContextRecord {
+    const pct = Math.min(100, Math.round((inputTokens / inputBudget) * 100))
+    const guidance = tier === 2
+      ? 'Offload broad searches, multi-file reads, and verbose output inspection to `subagent` to avoid premature context compression.'
+      : 'Consider delegating broad searches, multi-file reads, or verbose log analysis to `subagent` to preserve main context.'
+    this.watermarkCount += 1
+    return {
+      kind: 'user',
+      recordId: `context-watermark:${this.watermarkCount}`,
+      timestamp: this.updatedAt,
+      source: MESSAGE_SOURCE.CONTEXT_WATERMARK,
+      content: [
+        {
+          type: 'input_text',
+          text: `<context_watermark>\nContext window usage is at ${pct}% (${inputTokens.toLocaleString('en-US')} / ${inputBudget.toLocaleString('en-US')} input tokens). ${guidance}\n</context_watermark>`
+        }
+      ]
     }
   }
 
