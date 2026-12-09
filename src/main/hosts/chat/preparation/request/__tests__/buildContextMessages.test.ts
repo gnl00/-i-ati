@@ -3,6 +3,32 @@ import { buildContextMessages } from '../buildContextMessages'
 import { MESSAGE_SOURCE } from '@shared/messages/messageSources'
 
 describe('buildContextMessages', () => {
+  it('filters unmatched calls within each saved step without moving later answers before tools', () => {
+    const call = (id: string): IToolCall => ({
+      id, type: 'function', function: { name: 'read', arguments: '{}' }
+    })
+    const messages: MessageEntity[] = [{ body: {
+      role: 'assistant', content: 'folded display', segments: [],
+      toolCalls: [call('a'), call('missing'), call('b')],
+      assistantSteps: [
+        { content: 'First', toolCalls: [call('a'), call('missing')] },
+        { content: '', toolCalls: [call('b')] },
+        { content: 'Final', toolCalls: [] }
+      ]
+    } }, ...['b', 'orphan', 'a'].map(id => ({ body: {
+      role: 'tool', toolCallId: id, content: `result ${id}`, segments: []
+    } }))]
+    const result = buildContextMessages({ messages, contexts: [] })
+    expect(result.map(message => [message.role, message.content, message.toolCalls?.map(call => call.id)]))
+      .toEqual([
+        ['assistant', 'First', ['a']], ['tool', 'result a', undefined],
+        ['assistant', '', ['b']], ['tool', 'result b', undefined],
+        ['assistant', 'Final', undefined]
+      ])
+    expect(messages[0].body.content).toBe('folded display')
+    expect(messages[0].body.assistantSteps?.[0].toolCalls).toHaveLength(2)
+  })
+
   it('protects the latest user input even when an existing summary includes its ID', () => {
     const messages = [
       { id: 1, body: { role: 'user', content: 'old goal', segments: [] } },
