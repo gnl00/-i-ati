@@ -56,6 +56,7 @@ export type AgentRenderBlock =
   | AgentRenderToolBlock
 
 export interface AgentRenderMessageState {
+  assistantSteps?: AssistantMessageStep[]
   stepId?: string
   workStatus?: ChatMessage['workStatus']
   workEndedAt?: number

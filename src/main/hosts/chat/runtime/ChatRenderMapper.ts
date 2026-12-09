@@ -60,6 +60,7 @@ export class ChatRenderMapper {
     const { state, timestamp, baseBody, typewriterCompleted = false } = args
     return {
       ...baseBody,
+      ...(state.assistantSteps ? { assistantSteps: state.assistantSteps } : {}),
       content: state.content,
       workStatus: state.workStatus,
       workEndedAt: state.workEndedAt,

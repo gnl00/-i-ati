@@ -517,6 +517,8 @@ declare interface TextAttachment {
 }
 
 declare interface ChatMessage extends BaseChatMessage {
+  /** Ordered, literal completed model responses, separate from the folded display message. */
+  assistantSteps?: AssistantMessageStep[]
   /** Exact hidden runtime suffix sent with this user turn; replayed without changing content. */
   requestContextSnapshot?: string
   /** Original composer text; content retains the complete API-visible text. */
@@ -536,6 +538,12 @@ declare interface ChatMessage extends BaseChatMessage {
   // ==================== Message Segments ====================
   // 使用segments替代原有的content、reasoning、toolCallResults字段
   segments: MessageSegment[]  // 强制字段，所有消息必须有segments
+}
+
+declare interface AssistantMessageStep {
+  content: string
+  reasoning?: string
+  toolCalls: IToolCall[]
 }
 
 declare interface ChatMessageRunBoundaryMeta {

@@ -89,8 +89,9 @@ export const mapChatContext = (input: ChatContextMapperInput): ContextRecord[] =
           completedAt: timestamp,
           model: seed.model,
           content: stringifyAssistantContent(seed.content),
-          reasoning:
-            seed.segments
+          reasoning: seed.assistantSteps
+            ? seed.assistantSteps[0]?.reasoning
+            : seed.segments
               ?.filter((segment) => segment.type === 'reasoning')
               .map((segment) => segment.content)
               .join('') || undefined,

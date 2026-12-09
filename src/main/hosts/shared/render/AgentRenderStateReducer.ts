@@ -597,6 +597,13 @@ export class AgentRenderStateReducer {
       committed: {
         stepId: step.stepId,
         workStatus: 'running',
+        assistantSteps: step.status === 'completed'
+          ? [...(this.state.committed.assistantSteps ?? []), {
+              content: step.content,
+              reasoning: step.reasoning,
+              toolCalls: step.toolCalls.map(call => ({ ...call, function: { ...call.function } }))
+            }]
+          : this.state.committed.assistantSteps,
         content: appendCommittedContent(this.state.committed.content, step.content),
         blocks: committedBlocks,
         toolCalls: mergedToolCalls,

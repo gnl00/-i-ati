@@ -82,14 +82,26 @@ export const buildContextMessages = (input: {
     }
     const results: ChatMessage[] = []
     while (raw[i + 1]?.role === 'tool') results.push(raw[++i])
-    const calls = (message.toolCalls ?? []).filter((call) =>
-      results.some((result) => result.toolCallId === call.id)
-    )
-    if (calls.length || message.content)
-      result.push({ ...message, toolCalls: calls.length ? calls : undefined })
-    for (const call of calls) {
-      const matching = results.find((result) => result.toolCallId === call.id)!
-      result.push(matching)
+    // Display messages fold multiple responses; replay literal steps before pairing their results.
+    const steps: ChatMessage[] = message.assistantSteps
+      ? message.assistantSteps.map(step => ({
+          ...message,
+          content: step.content,
+          toolCalls: step.toolCalls,
+          assistantSteps: [step],
+          segments: []
+        }))
+      : [message]
+    for (const step of steps) {
+      const calls = (step.toolCalls ?? []).filter((call) =>
+        results.some((result) => result.toolCallId === call.id)
+      )
+      if (calls.length || step.content)
+        result.push({ ...step, toolCalls: calls.length ? calls : undefined })
+      for (const call of calls) {
+        const matching = results.find((result) => result.toolCallId === call.id)!
+        result.push(matching)
+      }
     }
   }
   const currentUser = result.findLastIndex((message) => message.role === 'user')
