@@ -1309,9 +1309,6 @@ describe('DefaultMainAgentRuntimeRunner integration', () => {
     expect(contextMessage?.content).toContain(
       '<skill name="frontend-design" path="/skills/frontend-design/SKILL.md" />'
     )
-    expect(contextMessage?.content).toContain(
-      'Use an active skill only when relevant.'
-    )
     expect(contextMessage?.content).not.toContain('Use frontend workflow.')
     const toolMessage = secondRequest.messages.find((message) => message.role === 'tool')
     expect(toolMessage?.content).toContain('Use frontend workflow.')

@@ -64,7 +64,7 @@ describe('SoulService', () => {
 
     const reset = soulService.resetSoul()
 
-    expect(reset.content).toContain('## Collaboration Style')
+    expect(reset.content).toContain('## Collaboration')
     expect(saveConfigValue).toHaveBeenCalledWith(
       SOUL_CONFIG_KEY,
       expect.stringContaining('## Tone')

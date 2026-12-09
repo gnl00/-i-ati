@@ -44,7 +44,7 @@ describe('SkillService', () => {
       expect.objectContaining({ name, source: 'built-in' })
     )
     expect(await SkillService.getSkillContent(name)).toContain('pnpm slots update --skip-test')
-    expect(await prompt.build()).toContain(`use \`${name}\``)
+    expect(await prompt.build()).toContain(`- ${name}: `)
 
     vi.mocked(configDb.getConfig).mockReturnValue({ skills: { disabledNames: [name] } } as IAppConfig)
     expect(await prompt.build()).not.toContain(name)

@@ -55,6 +55,9 @@ const mocks = vi.hoisted(() => {
 
 vi.mock('@main/orchestration/chat/run', () => ({ RunService: class {} }))
 vi.mock('../SlotLifecycle', () => ({ SlotLifecycle: class {} }))
+// Keep the non-managed-slot startup path under test even when the suite runs
+// inside a managed desktop and ATI_SLOT is present in the environment.
+vi.mock('../desktopProfile', () => ({ managedSlot: false, failDesktopStartup: vi.fn() }))
 
 vi.mock('@main/services/subagent/subagent-run-service', () => ({ default: { hasPending: mocks.subagentPending, shutdown: mocks.subagentShutdown, initialize: vi.fn(async () => {}) } }))
 
