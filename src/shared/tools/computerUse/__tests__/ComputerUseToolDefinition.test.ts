@@ -5,7 +5,7 @@ import { computerUseTools } from '../definitions'
 import { computerUseToolMetadata } from '../metadata'
 
 describe('computer_use contract', () => {
-  it('exposes exactly one flat tool and every supported action', () => {
+  it('exposes exactly one flat Code-Act tool and every supported action', () => {
     expect(
       tools
         .filter(tool => tool.function.name.startsWith('computer_use'))
@@ -18,7 +18,13 @@ describe('computer_use contract', () => {
     expect(schema.properties.action.enum).toEqual(
       Object.keys(computerUseActions)
     )
-    expect(Object.keys(computerUseActions)).toHaveLength(15)
+    expect(Object.keys(computerUseActions)).toEqual([
+      'run',
+      'reset',
+      'status',
+      'request_permissions',
+      'finish'
+    ])
     for (const fields of Object.values(computerUseActions)) {
       for (const key of [...fields.required, ...fields.optional]) {
         expect(schema.properties).toHaveProperty(key)
@@ -39,15 +45,9 @@ describe('computer_use contract', () => {
       Object.keys(computerUseActions)
     )
     for (const [action, override] of Object.entries(metadata.actionOverrides)) {
-      const expected = [
-        'status',
-        'apps',
-        'running_apps',
-        'windows',
-        'finish'
-      ].includes(action)
+      const expected = ['reset', 'status', 'finish'].includes(action)
         ? 'none'
-        : ['request_permissions', 'open_app', 'state'].includes(action)
+        : action === 'request_permissions'
           ? 'warning'
           : 'dangerous'
       expect(override.riskLevel).toBe(expected)

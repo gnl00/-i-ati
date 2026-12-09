@@ -227,30 +227,28 @@ Phase 3 is implemented:
 
 Decision: [ADR-0024](../../decisions/0024-unified-computer-use-tool.md).
 
-Embedded tool: `computer_use` with a required `action` and flat action-specific fields.
-The former `computer_use_*` names are removed from public definitions and handler registration.
+Embedded tool: `computer_use` with a required `action` using a Code-Act JavaScript execution model (`run`, `reset`, `status`, `request_permissions`, `finish`).
+Instead of one LLM round-trip per GUI action, `action="run"` executes an async JavaScript body in a sandboxed, persistent per-chat `node:vm` context with `cua`, `vars`, `sleep(ms)`, and `console`.
 
 | Actions | Required fields | Optional fields |
 | --- | --- | --- |
-| `status`, `request_permissions`, `apps`, `running_apps`, `finish` | — | — |
-| `open_app`, `windows` | `app` | — |
-| `state` | `app` | `windowTitle`, `windowId`, `includeScreenshot` |
-| `click_element` | `snapshotId`, `elementIndex` | `includeScreenshotAfter` |
-| `click_coordinate` | `snapshotId`, `x`, `y` | `includeScreenshotAfter` |
-| `type_text` | `snapshotId`, `text` | `elementIndex`, `includeScreenshotAfter` |
-| `set_value` | `snapshotId`, `elementIndex`, `value` | `includeScreenshotAfter` |
-| `press_key` | `snapshotId`, `key` | `includeScreenshotAfter` |
-| `scroll` | `snapshotId`, `elementIndex`, `direction` | `pages`, `includeScreenshotAfter` |
-| `drag` | `snapshotId`, `fromX`, `fromY`, `toX`, `toY` | `includeScreenshotAfter` |
+| `run` | `code` | `timeoutMs` |
+| `reset`, `status`, `request_permissions`, `finish` | — | — |
 
-Example arguments: `{"action":"state","app":"Finder","includeScreenshot":true}`.
+Inside `action="run"`, the `cua` API maps directly to the `ComputerUseBackend` methods (`status`, `apps`, `runningApps`, `openApp`, `windows`, `state`, `click`, `clickElement`, `clickCoordinate`, `typeText`, `setValue`, `pressKey`, `scroll`, `drag`, `finish`) plus local helpers (`findNode`, `findNodes`, `sleep`, `lastSnapshotId`, `lastState`).
+The runtime automatically caches `lastSnapshotId` from `cua.state(...)` (and action responses that include updated state) so subsequent interaction calls in the same script or chat turn can omit `snapshotId`.
+Cross-turn variables can be stored on `vars` and are cleared by `action="reset"` or `action="finish"`.
+
+Example arguments:
+`{"action":"run","code":"await cua.openApp('Finder'); const s = await cua.state({ app: 'Finder', includeScreenshot: true }); const btn = cua.findNode(s, { role: 'AXButton', titleIncludes: 'New' }); if (btn) await cua.click(btn.index); return await cua.state('Finder');"}`.
+
 The shared `actions.ts` contract drives the schema action enum, field documentation and processor field validation.
 Missing required fields, unsupported fields for an action, invalid field types and unknown actions produce structured failures before backend dispatch.
 The common `tool_call_reason` field is added by the registry and removed by ToolExecutor before dispatch.
 The native backend, JSON-RPC method names, snapshot lifecycle and screenshot requirements retain their existing contracts.
 
-Risk metadata uses `actionOverrides`: `status`, `apps`, `running_apps`, `windows`, `finish` are `none`;
-`request_permissions`, `open_app`, `state` are `warning`; interaction actions are `dangerous`.
+Risk metadata uses `actionOverrides`: `reset`, `status`, `finish` are `none`;
+`request_permissions` is `warning`; `run` is `dangerous`.
 The base risk is `dangerous`, and all actions retain `subagent: deny`.
 
 Backend selector:
@@ -259,7 +257,7 @@ Backend selector:
 - `ATI_COMPUTER_USE_BACKEND=kwwk`
 - `ATI_KWWK_BRIDGE_COMMAND=/absolute/path/to/kwwk-computer-use-bridge`
 
-The public processor returns `{ success, backend, action, result }` for successful calls and `{ success: false, backend, action, error }` for validation or backend failures. A missing or non-string action is represented by an absent action value. Main-agent calls follow the existing per-action confirmation policy; subagents are denied by metadata because the tool operates on the user desktop.
+The public processor returns `{ success, backend, action, result }` for successful calls and `{ success: false, backend, action, error, result? }` for validation, runtime, or backend failures (including partial `steps`, `logs`, `lastSnapshotId`, and `failedStep` when a multi-step script fails mid-execution). A missing or non-string action is represented by an absent action value. Main-agent calls follow the existing per-action confirmation policy; subagents are denied by metadata because the tool operates on the user desktop.
 
 Phase 4 is implemented:
 

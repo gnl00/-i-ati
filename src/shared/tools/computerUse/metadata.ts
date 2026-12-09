@@ -7,20 +7,10 @@ export const computerUseToolMetadata = {
     mutatesWorkspace: false,
     subagent: 'deny',
     actionOverrides: {
+      run: { riskLevel: 'dangerous' },
+      reset: { riskLevel: 'none' },
       status: { riskLevel: 'none' },
       request_permissions: { riskLevel: 'warning' },
-      apps: { riskLevel: 'none' },
-      running_apps: { riskLevel: 'none' },
-      open_app: { riskLevel: 'warning' },
-      windows: { riskLevel: 'none' },
-      state: { riskLevel: 'warning' },
-      click_element: { riskLevel: 'dangerous' },
-      click_coordinate: { riskLevel: 'dangerous' },
-      type_text: { riskLevel: 'dangerous' },
-      set_value: { riskLevel: 'dangerous' },
-      press_key: { riskLevel: 'dangerous' },
-      scroll: { riskLevel: 'dangerous' },
-      drag: { riskLevel: 'dangerous' },
       finish: { riskLevel: 'none' }
     }
   }

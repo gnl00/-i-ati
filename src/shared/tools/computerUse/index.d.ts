@@ -72,6 +72,28 @@ export interface ComputerUseDragArgs {
   includeScreenshotAfter?: boolean
 }
 
+export interface ComputerUseRunArgs {
+  code: string
+  timeoutMs?: number
+}
+
+export interface ComputerUseStepTrace {
+  step: number
+  method: string
+  args: Record<string, unknown>
+  ok: boolean
+  durationMs: number
+  error?: string
+}
+
+export interface ComputerUseRunResult {
+  value?: unknown
+  steps: ComputerUseStepTrace[]
+  logs: string[]
+  lastSnapshotId?: string
+  failedStep?: number
+}
+
 export interface ComputerUseResultResponse extends ComputerUseBaseResponse {
   action?: string
   result?: unknown
@@ -103,16 +125,7 @@ export type ComputerUseArgs =
   | {
       action: Extract<
         ComputerUseAction,
-        'status' | 'request_permissions' | 'apps' | 'running_apps' | 'finish'
+        'reset' | 'status' | 'request_permissions' | 'finish'
       >
     }
-  | ({ action: 'open_app' } & ComputerUseOpenAppArgs)
-  | ({ action: 'windows' } & ComputerUseListWindowsArgs)
-  | ({ action: 'state' } & ComputerUseStateArgs)
-  | ({ action: 'click_element' } & ComputerUseClickElementArgs)
-  | ({ action: 'click_coordinate' } & ComputerUseClickCoordinateArgs)
-  | ({ action: 'type_text' } & ComputerUseTypeTextArgs)
-  | ({ action: 'set_value' } & ComputerUseSetValueArgs)
-  | ({ action: 'press_key' } & ComputerUsePressKeyArgs)
-  | ({ action: 'scroll' } & ComputerUseScrollArgs)
-  | ({ action: 'drag' } & ComputerUseDragArgs)
+  | ({ action: 'run' } & ComputerUseRunArgs)
