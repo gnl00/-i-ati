@@ -61,17 +61,17 @@ describe('ChatInputActions store subscriptions', () => {
 
   for (const variant of ['baseline', 'surface'] as const) {
     it.each([
-      ['./workspaces/chat-1', 'tmp'],
-      ['/app/workspaces/chat-1/', 'tmp'],
-      ['C:\\app\\workspaces\\chat-1\\', 'tmp'],
-      ['./workspaces/tmp', 'tmp'],
-      ['workspaces/chat-1', 'tmp'],
+      ['./workspaces/chat-1', ''],
+      ['/app/workspaces/chat-1/', ''],
+      ['C:\\app\\workspaces\\chat-1\\', ''],
+      ['./workspaces/tmp', ''],
+      ['workspaces/chat-1', ''],
       ['/projects/chat-1', 'chat-1'],
       ['/projects/myworkspaces/chat-1', 'chat-1'],
       ['./workspaces/chat-2', 'chat-2'],
-      ['./workspaces/824b14dc-e1f8-44d8-9d11-c1dafb39fe7d', 'tmp'],
-      ['/app/workspaces/824b14dc-e1f8-44d8-9d11-c1dafb39fe7d/', 'tmp'],
-      ['C:\\app\\workspaces\\824b14dc-e1f8-44d8-9d11-c1dafb39fe7d\\', 'tmp'],
+      ['./workspaces/824b14dc-e1f8-44d8-9d11-c1dafb39fe7d', ''],
+      ['/app/workspaces/824b14dc-e1f8-44d8-9d11-c1dafb39fe7d/', ''],
+      ['C:\\app\\workspaces\\824b14dc-e1f8-44d8-9d11-c1dafb39fe7d\\', ''],
       ['/projects/824b14dc-e1f8-44d8-9d11-c1dafb39fe7d', '824b14dc-e1f8-44d8-9d11-c1dafb39fe7d'],
       ['/projects/myworkspaces/824b14dc-e1f8-44d8-9d11-c1dafb39fe7d', '824b14dc-e1f8-44d8-9d11-c1dafb39fe7d'],
       ['/projects/example/', 'example'],
@@ -91,10 +91,9 @@ describe('ChatInputActions store subscriptions', () => {
       await act(async () => {
         renderActions('idle', variant)
       })
-      const button = Array.from(container.querySelectorAll('button')).find(button =>
-        button.textContent?.trim() === label
-      )
-      expect(button).toBeDefined()
+      const button = container.querySelector('button[aria-label="Select workspace"]')
+      expect(button).not.toBeNull()
+      expect(button?.textContent?.trim()).toBe(label)
     })
   }
 

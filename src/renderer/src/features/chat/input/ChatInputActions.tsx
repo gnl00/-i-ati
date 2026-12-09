@@ -11,7 +11,7 @@ import { useChatStore, type RunPhase } from '@renderer/features/chat/state/chatS
 import { invokeSelectDirectory } from '@renderer/infrastructure/ipc'
 import { getChatFromList, getChatWorkspacePath } from '@renderer/features/chat/chatWorkspace'
 import { saveChat } from '@renderer/infrastructure/persistence/ChatRepository'
-import { DEFAULT_WORKSPACE_NAME, getDefaultWorkspacePath, isDefaultWorkspacePath } from '@shared/workspace/workspacePaths'
+import { getDefaultWorkspacePath, isDefaultWorkspacePath } from '@shared/workspace/workspacePaths'
 import { v4 as uuidv4 } from 'uuid'
 import {
   BadgePlus,
@@ -54,11 +54,12 @@ const ChatInputActions: React.FC<ChatInputActionsProps> = ({
   }, [chatUuid, chatId, chatList])
   const isDefaultWorkspace = isDefaultWorkspacePath(currentWorkspacePath, chatUuid ?? undefined)
   const isCustomWorkspace = Boolean(currentWorkspacePath) && !isDefaultWorkspace
+  // The temporary workspace is represented by its icon alone; only an explicitly
+  // chosen workspace shows a folder name next to it.
   const workspaceLabel = !currentWorkspacePath
     ? 'Workspace'
-    : isDefaultWorkspace
-      ? DEFAULT_WORKSPACE_NAME
-      : currentWorkspacePath.split(/[/\\]/).filter(Boolean).pop() || 'Workspace'
+    : currentWorkspacePath.split(/[/\\]/).filter(Boolean).pop() || 'Workspace'
+  const showWorkspaceLabel = !isDefaultWorkspace
   const workspaceTooltip = currentWorkspacePath || 'Select Workspace'
 
   // 优化的 New Chat 处理逻辑
@@ -151,7 +152,8 @@ const ChatInputActions: React.FC<ChatInputActionsProps> = ({
                 variant="ghost"
                 aria-label="Select workspace"
                 className={cn(
-                  'shared-prompt-action-button flex h-8 max-w-[148px] items-center gap-1.5 overflow-hidden rounded-[10px] border px-2.5',
+                  'shared-prompt-action-button flex h-8 max-w-[148px] items-center gap-1.5 overflow-hidden rounded-[10px] border',
+                  showWorkspaceLabel ? 'px-2.5' : 'px-2',
                   'transition-[background-color,border-color,color,transform] duration-150 ease-out active:scale-[0.98]',
                   isCustomWorkspace
                     ? [
@@ -168,9 +170,11 @@ const ChatInputActions: React.FC<ChatInputActionsProps> = ({
                 onClick={() => { void handleWorkspaceSelect() }}
               >
                 <FolderOpen className="h-4 w-4 shrink-0" strokeWidth={1.8} />
-                <span className="max-w-[92px] truncate text-[10.5px] font-medium select-none">
-                  {workspaceLabel}
-                </span>
+                {showWorkspaceLabel && (
+                  <span className="max-w-[92px] truncate text-[10.5px] font-medium select-none">
+                    {workspaceLabel}
+                  </span>
+                )}
               </Button>
             </TooltipTrigger>
             <TooltipContent className="rounded-lg border border-slate-700/50 bg-slate-900/95 px-3 py-1.5 text-xs text-slate-100 shadow-xl shadow-black/20 backdrop-blur-xl dark:border-slate-600/50 dark:bg-slate-800/95">
@@ -257,8 +261,10 @@ const ChatInputActions: React.FC<ChatInputActionsProps> = ({
             <TooltipTrigger asChild>
               <Button
                 variant="ghost"
+                aria-label="Select workspace"
                 className={cn(
-                  'shared-prompt-action-button group relative flex h-8 max-w-[132px] items-center gap-1.5 overflow-hidden rounded-xl px-2.5',
+                  'shared-prompt-action-button group relative flex h-8 max-w-[132px] items-center gap-1.5 overflow-hidden rounded-xl',
+                  showWorkspaceLabel ? 'px-2.5' : 'px-2',
                   'transition-all duration-300 ease-out',
                   isCustomWorkspace
                     ? [
@@ -291,9 +297,11 @@ const ChatInputActions: React.FC<ChatInputActionsProps> = ({
                   <div className="absolute inset-0 bg-linear-to-r from-blue-100/0 via-blue-100/50 to-blue-200/0 opacity-0 transition-opacity duration-300 group-hover:opacity-100 dark:from-blue-900/0 dark:via-blue-900/30 dark:to-blue-900/0" />
                 )}
                 <FolderOpen className="relative z-10 h-4 w-4 shrink-0 transition-transform duration-300 ease-out group-hover:scale-110" strokeWidth={2} />
-                <span className="relative z-10 max-w-[78px] truncate text-[10px] font-medium transition-all duration-300 ease-out select-none">
-                  {workspaceLabel}
-                </span>
+                {showWorkspaceLabel && (
+                  <span className="relative z-10 max-w-[78px] truncate text-[10px] font-medium transition-all duration-300 ease-out select-none">
+                    {workspaceLabel}
+                  </span>
+                )}
               </Button>
             </TooltipTrigger>
             <TooltipContent className="rounded-lg border border-slate-700/50 bg-slate-900/95 px-3 py-1.5 text-xs text-slate-100 shadow-xl shadow-black/20 backdrop-blur-xl dark:border-(--app-border-standard) dark:bg-(--app-surface-raised) dark:text-(--app-text-primary) dark:backdrop-blur-none">
@@ -400,8 +408,10 @@ const ChatInputActions: React.FC<ChatInputActionsProps> = ({
             <TooltipTrigger asChild>
               <Button
                 variant="ghost"
+                aria-label="Select workspace"
                 className={cn(
-                  "group relative h-8 px-2.5 rounded-xl flex items-center gap-1.5 overflow-hidden",
+                  "group relative h-8 rounded-xl flex items-center gap-1.5 overflow-hidden",
+                  showWorkspaceLabel ? "px-2.5" : "px-2",
                   "transition-all duration-300 ease-out",
                   isCustomWorkspace
                     ? [
@@ -446,14 +456,16 @@ const ChatInputActions: React.FC<ChatInputActionsProps> = ({
                 />
 
                 {/* Text with smooth transition */}
-                <span
-                  className={cn(
-                    "relative z-10 text-[10px] font-medium max-w-[100px] truncate",
-                    "transition-all duration-300 ease-out"
-                  )}
-                >
-                  {workspaceLabel}
-                </span>
+                {showWorkspaceLabel && (
+                  <span
+                    className={cn(
+                      "relative z-10 text-[10px] font-medium max-w-[100px] truncate",
+                      "transition-all duration-300 ease-out"
+                    )}
+                  >
+                    {workspaceLabel}
+                  </span>
+                )}
               </Button>
             </TooltipTrigger>
 

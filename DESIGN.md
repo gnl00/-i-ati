@@ -176,7 +176,7 @@ Light 使用 `#f0f2f4` 底色和 `#343a41` 文字，Dark 使用 `#2e3135` 底色
 - Chat composer 是界面的主要操作锚点，展开态使用 24px 圆角、raised surface 和 44px 底部 action row。
 - Chat 模型选择弹层使用 380px 宽度并受视口可用宽度约束，模型行保持单行；名称占据剩余宽度，超长名称通过 title 提示完整内容。Vision 与 Thinking 使用 12px 图标、英文语义标签及 title 提示，不带能力徽标底色；列表不展示 Thinking 档位文字，档位在底部模型入口与子菜单中展示。勾号仅在选中行出现，不预留空槽位，使用无底框样式；能力图标与子菜单箭头保持紧凑排列，Thinking 子菜单保持原交互。
 - Chat 与 Welcome composer 的模型入口共用名称优先和轻量档位展示规则，按内容自然取宽，最小 206px、最大 280px；模型名称使用 11px semibold，Thinking 档位使用 10px medium 次级文字与句首大写（`Extra high`），不带徽标底色。两者共用单一模型菜单入口，名称超长时截断并保留完整名称 tooltip，档位与箭头保持可见。Welcome baseline 的模型与审批组合最大 360px，模型入口填满自身 flex 槽位并允许在窄容器收缩，长名称在按钮内截断，避免溢出覆盖审批按钮；保留 baseline 材质与交互生命周期。
-- composer 底部 workspace 按钮：默认 `workspaces/<UUID>` 与 `workspaces/tmp` 显示 `tmp`，包括定时任务继承的源会话目录，自选目录显示末级目录名，未确定路径时显示 `Workspace`；已有路径的悬浮提示保留完整路径。三个按钮变体共用这一规则。
+- composer 底部 workspace 按钮：临时工作区（默认 `workspaces/<UUID>` 与 `workspaces/tmp`，包括定时任务继承的源会话目录）只显示 folder 图标、不显示文字，并按 icon action 收紧水平内边距；自选目录显示末级目录名，未确定路径时显示 `Workspace`；悬停提示保留完整路径。三个按钮变体共用这一规则，并以 `aria-label` 保留可访问名称。
 - Welcome composer 的折叠态使用 pill 轮廓，展开后进入完整输入面板。工具栏焦点与模型、审批菜单交互保持输入面板展开；只有正文 textarea 焦点激活 Welcome 背景反馈。菜单关闭期间持续保持展开，退出动画结束并完成 trigger 焦点恢复后再释放交互保持状态；底部 action row 隔离 click，disabled Send 保留自身 hit area。
 - Welcome composer 开合时真实布局一次落位，外壳沿固定的底部中心展开或收起，使用 360ms strong ease-out。圆角随外壳变化，正文和光标只补偿位置，保留自然字号和即时编辑。操作行在最终位置短淡入。快速反向从当前视觉边界接续，调整窗口、打开 Slash 菜单、开始输入法组字或启用减少动态效果时直接落位。
 - Chat 与 Welcome composer 共用磨砂材质：浅色乳白背景约 75% 不透明，深色 graphite raised 背景约 80% 不透明，使用 `backdrop-filter: blur(20px)`、细边框与轻阴影；正文和操作控件保持清晰，Chat 消息视口延伸至窗口底部，composer 覆盖其上；消息列表底部留白随 composer 实际高度更新，滚动到底时最后一条消息完整露出，跳至最新按钮保持在 composer 上方。输入区底部 4px 留白使用 `--chat-canvas` 遮底，避免消息从窗口底边清晰露出。
