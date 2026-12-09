@@ -93,6 +93,8 @@ Use sequential names such as `0001-chat-runtime-host-boundary.md`.
 
 - [0056: Agent core attempts and state](0056-agent-core-attempts-and-state.md) - Accepted
 
+- [0058: Persist literal assistant steps for Chat replay](0058-persisted-assistant-step-replay.md) - Accepted
+
 - [0059: Request state, desktop previews and fetch scheduling](0059-streaming-and-tool-throughput.md) - Accepted
 
 - [0060: Desktop A/B self-update](0060-desktop-ab-self-update.md) - Accepted

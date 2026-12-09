@@ -132,6 +132,15 @@ The completed investigation record is
 - `runtime/`: renderer output and tool side effects;
 - `finalize/`: terminal chat persistence.
 
+Assistant message JSON also retains ordered `assistantSteps` containing literal
+completed model responses. Display text and segments remain folded into one visible
+message. On the next turn, preparation expands these steps and interleaves each
+step's matching tool results in call order, preserving the original assistant/tool
+provider prefix. Failed or aborted drafts do not alter saved completed steps.
+Legacy messages without snapshots retain the existing import behavior. See
+[ADR-0058](../decisions/0058-persisted-assistant-step-replay.md) for persistence and
+compatibility details. Request settings and context budgeting still apply normally.
+
 Host modules depend on `RunEventEmitter` from
 `src/main/agent/contracts/RunEvents.ts`. The concrete event implementation stays
 inside orchestration infrastructure.

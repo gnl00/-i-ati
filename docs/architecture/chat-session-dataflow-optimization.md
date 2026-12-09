@@ -33,7 +33,7 @@ provider response → ModelResponseStream → ModelResponseParser → AgentStepD
 ## Persistence and maintenance
 
 终态 snapshot 导出完整事实，不进行历史裁切。Chat Host 维持原有消息 body、modelContent、
-工具文件与 UI persistence。没有新增 assistant body steps、transcript 表或兼容入口。
+工具文件与 UI persistence。Chat Host 按照 [ADR 0058](../decisions/0058-persisted-assistant-step-replay.md) 保存有序 assistantSteps，用于跨轮回放。
 RunFinalizer 的 post-run title / compression 保持异步维护；持久化摘要预热共享 compactContext，
 前台 manager 每次发送仍独立执行预算检查。前台摘要是 run-local，不写数据库、不覆盖后台摘要。
 后台压缩在计划阶段确定未覆盖消息、选区和 token 数；执行时复用该结果。若其他任务已发布新摘要，持锁后按最新覆盖重算。

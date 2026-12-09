@@ -131,6 +131,14 @@ CLI 用户、助手及工具消息通过共用 Chat 链路持久化，工具关�
 
 交付报告必须区分本地 stub 验证、真实付费模型验证、Linux 容器验证和 FrontierHarness 判分验证。只有实际执行的验收可标记完成。CLI Host 与评测接入按独立阶段交付。变更保留在工作区，提交与推送另由用户指令决定。
 
+## FrontierHarness 评测接入
+
+`scripts/eval/` 提供基于 Pier 的容器 adapter、任务准备、批量执行和成绩汇总，操作说明见 [评测运行指南](../../../scripts/eval/README.md)。评测镜像安装 Linux Electron、原生 SQLite 模块和 Xvfb，继续调用此 CLI Host 与既有 AgentRuntime。
+
+评测层负责匹配 FrontierHarness 题面与上游判分器版本、提供任务要求的离线材料、限制模型网络出口，并在 agent 退出后启动 verifier。模型配置从选定账号读取；账号密钥仅通过进程环境传递。按 verifier reward 统计成绩，并单独记录超时、模型流错误与基础设施试跑。大体积事件日志在判分后进行无损压缩。
+
+本地运行须记录模型、CLI profile、输入与镜像哈希、平台架构和网络策略；与官方 Runta 黄金快照的差异随结果一起保留。
+
 ## 外部参考
 
 - [FrontierHarness Eval](https://github.com/runta-dev/frontier-harness-eval)：2026-09-03 读取，用于界定任务定义与完整评测设施的交付边界。
