@@ -307,7 +307,7 @@ describe('handleChatRunEvent', () => {
       }
     })
 
-    expect(latestStore.upsertMessageForChat).toHaveBeenCalledWith('chat-1', expect.objectContaining({ id: 11 }))
+    expect(latestStore.upsertMessageForChat).toHaveBeenCalledWith('chat-1', expect.objectContaining({ id: 11 }), undefined)
     expect(latestStore.setScrollHint).not.toHaveBeenCalled()
     expect(input.chatStore.setScrollHint).not.toHaveBeenCalled()
   })
@@ -370,7 +370,7 @@ describe('handleChatRunEvent', () => {
       }
     })
 
-    expect(latestStore.upsertMessageForChat).toHaveBeenCalledWith('chat-1', expect.objectContaining({ id: 12 }))
+    expect(latestStore.upsertMessageForChat).toHaveBeenCalledWith('chat-1', expect.objectContaining({ id: 12 }), undefined)
     expect(latestStore.clearPendingUserMessage).not.toHaveBeenCalled()
     expect(latestStore.setScrollHint).not.toHaveBeenCalled()
     expect(input.chatStore.setScrollHint).not.toHaveBeenCalled()
@@ -522,8 +522,42 @@ describe('handleChatRunEvent', () => {
     })
 
     expect(latestStore.setRunPhaseForChat).toHaveBeenCalledWith('chat-1', 'streaming')
-    expect(input.chatStore.resetPreviewForChat).toHaveBeenCalledWith('chat-1')
-    expect(latestStore.upsertMessageForChat).toHaveBeenCalledTimes(1)
+    expect(latestStore.upsertMessageForChat).toHaveBeenCalledExactlyOnceWith(
+      'chat-1', expect.objectContaining({ id: 12 }), { clearPreview: true }
+    )
+    expect(input.chatStore.resetPreviewForChat).not.toHaveBeenCalled()
+  })
+
+  it('upserts an unscoped assistant message with its preview reset', async () => {
+    const input = createInput()
+    input.runChatUuidRef.current = null
+    const message: MessageEntity = { id: 12, body: { role: 'assistant', content: 'hi', segments: [] } }
+    await handleChatRunEvent(input, {
+      submissionId: 'submission-1',
+      timestamp: 1,
+      sequence: 1,
+      type: CHAT_RENDER_EVENTS.MESSAGE_CREATED,
+      payload: { message }
+    })
+
+    expect(latestStore.upsertMessage).toHaveBeenCalledExactlyOnceWith(message, { clearPreview: true })
+    expect(input.chatStore.resetPreview).not.toHaveBeenCalled()
+  })
+
+  it('ignores messages whose previous errors were cleared without resetting the current preview', async () => {
+    const input = createInput()
+    input.clearedErrorMessageIdsRef.current.add(12)
+    await handleChatRunEvent(input, {
+      submissionId: 'submission-1',
+      chatUuid: 'chat-1',
+      timestamp: 1,
+      sequence: 1,
+      type: CHAT_RENDER_EVENTS.MESSAGE_UPDATED,
+      payload: { message: { id: 12, body: { role: 'assistant', content: 'previous run', segments: [] } } }
+    })
+
+    expect(latestStore.upsertMessageForChat).not.toHaveBeenCalled()
+    expect(input.chatStore.resetPreviewForChat).not.toHaveBeenCalled()
   })
 
   it('moves submitting runs into streaming when the first preview arrives', async () => {

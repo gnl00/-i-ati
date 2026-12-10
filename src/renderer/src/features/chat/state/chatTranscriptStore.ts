@@ -36,6 +36,8 @@ export type ChatTranscriptState = {
   transcriptBuffersByChatUuid: Record<string, ChatTranscriptBufferState>
 }
 
+type MessageUpsertOptions = { clearPreview?: boolean }
+
 export type ChatTranscriptActions = {
   loadMessagesByChatUuid: (chatUuid: string) => Promise<MessageEntity[]>
   fetchMessagesByChatUuid: (chatUuid: string) => Promise<MessageEntity[]>
@@ -46,8 +48,8 @@ export type ChatTranscriptActions = {
   deleteMessage: (messageId: number) => Promise<void>
   deleteMessageForChat: (chatUuid: string, messageId: number) => Promise<void>
   settleLatestAssistantAfterAbort: () => Promise<void>
-  upsertMessage: (message: MessageEntity) => void
-  upsertMessageForChat: (chatUuid: string, message: MessageEntity) => void
+  upsertMessage: (message: MessageEntity, options?: MessageUpsertOptions) => void
+  upsertMessageForChat: (chatUuid: string, message: MessageEntity, options?: MessageUpsertOptions) => void
   updateLastAssistantMessageWithError: (error: Error) => Promise<number | undefined>
   clearMessages: () => void
   patchMessageSegment: (messageId: number, patch: MessageSegmentPatch, revision?: number) => void
@@ -498,21 +500,22 @@ export function createChatTranscriptActions<T extends ChatTranscriptSliceState>(
       }
     },
 
-    upsertMessage: (message) => {
+    upsertMessage: (message, options): void => {
       const chatUuid = message.chatUuid ?? get().currentChatUuid
       if (chatUuid) {
-        get().upsertMessageForChat(chatUuid, message)
+        get().upsertMessageForChat(chatUuid, message, options)
         return
       }
 
       set((prevState) => {
         return {
-          messages: upsertMessageIntoList(prevState.messages, message)
+          messages: upsertMessageIntoList(prevState.messages, message),
+          ...(options?.clearPreview ? { preview: { message: null } } : {})
         } as Partial<T>
       })
     },
 
-    upsertMessageForChat: (chatUuid, message) => {
+    upsertMessageForChat: (chatUuid, message, options): void => {
       const scopedMessage = {
         ...message,
         chatUuid: message.chatUuid ?? chatUuid
@@ -520,30 +523,16 @@ export function createChatTranscriptActions<T extends ChatTranscriptSliceState>(
 
       set((prevState) => {
         const buffer = getTranscriptBuffer(prevState, chatUuid)
-        const bufferMessages = upsertMessageIntoList(buffer.messages, scopedMessage)
-        const nextBuffer = {
-          ...buffer,
-          messages: bufferMessages
-        }
-
-        if (prevState.currentChatUuid === chatUuid) {
-          const messages = upsertMessageIntoList(prevState.messages, scopedMessage)
-          return {
-            messages,
-            transcriptBuffersByChatUuid: {
-              ...prevState.transcriptBuffersByChatUuid,
-              [chatUuid]: {
-                ...nextBuffer,
-                messages
-              }
-            }
-          } as Partial<T>
-        }
+        const isActiveChat = prevState.currentChatUuid === chatUuid
+        const messages = upsertMessageIntoList(isActiveChat ? prevState.messages : buffer.messages, scopedMessage)
+        const preview = options?.clearPreview ? { message: null } : buffer.preview
 
         return {
+          ...(isActiveChat ? { messages } : {}),
+          ...(isActiveChat && options?.clearPreview ? { preview } : {}),
           transcriptBuffersByChatUuid: {
             ...prevState.transcriptBuffersByChatUuid,
-            [chatUuid]: nextBuffer
+            [chatUuid]: { messages, preview }
           }
         } as Partial<T>
       })

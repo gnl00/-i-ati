@@ -47,6 +47,11 @@ through one message-ID index. Rows keep database order and stable references
 unless a newer revision replaces them. Buffered rows without IDs append in
 arrival order.
 
+When a run publishes a committed assistant message, the renderer upserts it and
+clears its chat's ephemeral preview in a single store update. The visible chat
+and its buffer use the same result, and a background commit updates only its
+own buffer.
+
 All message bodies mount immediately; history does not replace fixed-height
 loading placeholders when scrolling into view. History items retain
 `content-visibility:auto` and intrinsic size for browser rendering optimization.
@@ -131,6 +136,10 @@ threshold continues to control button visibility independently of following.
 Downward recovery accepts subpixel movement. While following, a content shrink
 that clamps the viewport to its new bottom keeps following active; an upward
 movement away from that bottom releases it.
+Dragging or selecting text inside expanded reasoning pauses automatic bottom
+following and Chromium's native scroll anchoring in that viewport. Existing
+user-message anchor and manual-scroll behavior still apply. Clearing the
+selection or navigating to the latest message releases the pause.
 Interrupting an active automatic scroll also stops the browser's in-flight
 smooth scroll at the current position, so its final animation frames cannot
 continue moving a manual reader.

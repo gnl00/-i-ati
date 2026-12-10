@@ -74,7 +74,8 @@ export class HostRenderEventMapper {
       case 'step.aborted':
         hostEvents.push({
           type: 'host.preview.cleared',
-          timestamp: event.timestamp
+          timestamp: event.timestamp,
+          replacedByCommit: true
         })
         hostEvents.push({
           type: 'host.committed.updated',

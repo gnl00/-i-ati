@@ -123,6 +123,7 @@ export const AssistantMessageBody: React.FC<AssistantMessageBodyProps> = memo(({
               <AssistantSupportSegmentList
                 units={transcript.supportUnits}
                 nestedDisclosure
+                workDetails
                 onTypingChange={onTypingChange}
               />
             </AssistantCompletedWorkGroup>

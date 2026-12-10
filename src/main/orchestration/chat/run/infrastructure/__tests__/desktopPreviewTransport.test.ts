@@ -93,4 +93,27 @@ describe('desktop preview transport', () => {
       type: E.PREVIEW_UPDATED, payload: { message: { body: { content: 'axc' } } }
     })
   })
+
+  it.each([E.MESSAGE_CREATED, E.MESSAGE_UPDATED])('replaces the recovered preview with an assistant %s', type => {
+    vi.useFakeTimers()
+    const sent: RunEvent[] = []
+    const transport = new DesktopPreviewTransport(event => sent.push(event))
+    transport.deliver(snapshot([text('before')], 'before', 1))
+    transport.deliver(envelope(E.MESSAGE_CREATED, {
+      message: { body: { role: 'user', content: 'prompt', segments: [] } }
+    }, 2))
+    transport.replay()
+    expect(sent.at(-1)?.type).toBe(E.PREVIEW_UPDATED)
+
+    transport.deliver(patch(text('before commit'), 'before commit', 3))
+    transport.deliver(envelope(type, {
+      message: { id: 1, body: { role: 'assistant', content: 'before commit', segments: [] } }
+    }, 4))
+    expect(sent.map(event => event.type)).toEqual([
+      E.PREVIEW_UPDATED, E.MESSAGE_CREATED, E.PREVIEW_UPDATED, E.PREVIEW_SEGMENT_APPENDED, type
+    ])
+    vi.runAllTimers()
+    transport.replay()
+    expect(sent).toHaveLength(5)
+  })
 })

@@ -132,17 +132,23 @@ export class ChatRenderResponder implements HostRenderEventSink {
         return
 
       case 'host.preview.cleared':
-        this.output.clearPreview()
+        // A paired desktop commit replaces the preview in the same renderer update.
+        if (!event.replacedByCommit) this.output.clearPreview()
         return
 
       case 'host.committed.updated':
-        this.output.commitAssistantMessage(
-          this.buildBody(
-            event.committed,
-            event.timestamp,
-            event.previewWasActive || this.output.getCommittedTypewriterCompleted()
+        try {
+          this.output.commitAssistantMessage(
+            this.buildBody(
+              event.committed,
+              event.timestamp,
+              event.previewWasActive || this.output.getCommittedTypewriterCompleted()
+            )
           )
-        )
+        } catch (error) {
+          this.output.clearPreview()
+          throw error
+        }
         return
 
       case 'host.tool.detected':

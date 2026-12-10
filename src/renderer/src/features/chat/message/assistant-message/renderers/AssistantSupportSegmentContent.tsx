@@ -8,24 +8,25 @@ export interface AssistantSupportSegmentContentProps {
   item: SupportSegmentRenderItem
   fullWidth?: boolean
   nestedDisclosure?: boolean
+  workDetails?: boolean
   onTypingChange?: () => void
 }
 
-export const AssistantSupportSegmentContent = memo(({
+export const AssistantSupportSegmentContent = memo(function AssistantSupportSegmentContent({
   item,
   fullWidth = false,
   nestedDisclosure = false,
+  workDetails = false,
   onTypingChange
-}: AssistantSupportSegmentContentProps) => {
+}: AssistantSupportSegmentContentProps): React.ReactElement | null {
   const { segment, key, isStreamingTail } = item
 
   if (segment.type === 'reasoning') {
     return (
       <ReasoningSegment
-        key={key}
         segment={segment}
+        disclosureKeys={item.reasoningDisclosureKeys ?? [key]}
         isStreaming={isStreamingTail}
-        fullWidth={fullWidth}
         nestedDisclosure={nestedDisclosure}
         onTypingChange={onTypingChange}
       />
@@ -33,7 +34,7 @@ export const AssistantSupportSegmentContent = memo(({
   }
 
   if (segment.type === 'toolCall') {
-    return <ToolCallGroup key={key} items={[item]} fullWidth={fullWidth} nestedDisclosure={nestedDisclosure} />
+    return <ToolCallGroup key={key} items={[item]} fullWidth={fullWidth} nestedDisclosure={nestedDisclosure} workDetails={workDetails} />
   }
 
   if (segment.type === 'error') {

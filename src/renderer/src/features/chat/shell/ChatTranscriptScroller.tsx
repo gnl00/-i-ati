@@ -2,10 +2,13 @@
 import React, {
   memo,
   useCallback,
+  useEffect,
   useLayoutEffect,
   useMemo,
   useRef,
+  useState,
 } from 'react';
+import { flushSync } from 'react-dom';
 import {
   MessageScroller,
   MessageScrollerButton,
@@ -16,6 +19,7 @@ import {
   useMessageScroller,
 } from '@renderer/shared/components/ui/message-scroller';
 import ChatMessageComponent from '@renderer/features/chat/message/ChatMessageComponent';
+import { ReasoningDisclosureProvider } from '@renderer/features/chat/message/assistant-message/ReasoningDisclosureContext';
 import { useChatStore } from '@renderer/features/chat/state/chatStore';
 import {
   HIDDEN_MESSAGE_SOURCES,
@@ -28,6 +32,7 @@ const CHAT_SCROLL_EDGE_THRESHOLD_PX = 80;
 const CHAT_SCROLL_PREVIOUS_ITEM_PEEK_PX = 24;
 const PENDING_USER_MESSAGE_ID = -1;
 const TRANSCRIPT_COLUMN_CLASS = 'mx-auto w-full max-w-4xl';
+const REASONING_READER = '[data-reasoning-reader]';
 
 export type PendingAssistantModel = {
   model?: string;
@@ -210,56 +215,43 @@ function findElementByMessageId(
 
 const ChatMessageRow: React.FC<{
   messageIndex: number;
-  message: MessageEntity;
+  message?: MessageEntity;
+  pendingAssistantModel?: PendingAssistantModel;
   hasPreview: boolean;
   lastAssistantIndex: number;
   lastMessageIndex: number;
-  isPending?: boolean;
 }> = memo(
   ({
     messageIndex,
     message,
+    pendingAssistantModel,
     hasPreview,
     lastAssistantIndex,
     lastMessageIndex,
-    isPending = false,
   }) => {
     const previewMessage = useChatStore((state) =>
       hasPreview ? state.preview.message?.body : undefined,
     );
-    const isLatest =
+    const isLatest = !message || (
       message.body.role === 'assistant'
         ? messageIndex === lastAssistantIndex
-        : messageIndex === lastMessageIndex;
+        : messageIndex === lastMessageIndex
+    );
 
     return (
       <ChatMessageComponent
-        messageId={message.id}
-        message={message.body}
-        tokenUsage={message.tokenUsage}
+        messageId={message?.id}
+        message={message?.body}
+        pendingAssistantModel={pendingAssistantModel}
+        tokenUsage={message?.tokenUsage}
         previewMessage={previewMessage}
         index={messageIndex}
         isLatest={isLatest}
-        isPending={isPending}
+        isPending={message?.id === PENDING_USER_MESSAGE_ID}
       />
     );
   },
 );
-
-const ChatPendingAssistantRow: React.FC<{
-  messageIndex: number;
-  pendingAssistantModel: PendingAssistantModel;
-}> = memo(({ messageIndex, pendingAssistantModel }) => {
-  const previewMessage = useChatStore((state) => state.preview.message?.body);
-  return (
-    <ChatMessageComponent
-      index={messageIndex}
-      pendingAssistantModel={pendingAssistantModel}
-      previewMessage={previewMessage}
-      isLatest
-    />
-  );
-});
 
 export interface ChatTranscriptScrollerProps {
   chatUuid?: string;
@@ -276,7 +268,14 @@ export interface ChatTranscriptScrollerProps {
   isRunStreaming: boolean;
 }
 
-const ChatTranscriptScrollerBody: React.FC<ChatTranscriptScrollerProps> = ({
+interface ChatTranscriptScrollerBodyProps extends ChatTranscriptScrollerProps {
+  viewportRef: React.RefObject<HTMLDivElement | null>;
+  readerPaused: boolean;
+  onReaderPointerDown: React.PointerEventHandler<HTMLDivElement>;
+  resumeAutoScroll: () => void;
+}
+
+const ChatTranscriptScrollerBody: React.FC<ChatTranscriptScrollerBodyProps> = ({
   chatUuid,
   displayMessages,
   previewRenderIndex,
@@ -289,10 +288,13 @@ const ChatTranscriptScrollerBody: React.FC<ChatTranscriptScrollerProps> = ({
   topOcclusionPx,
   bottomOcclusionPx = 0,
   isRunStreaming,
+  viewportRef,
+  readerPaused,
+  onReaderPointerDown,
+  resumeAutoScroll,
 }) => {
   const scrollHint = useChatStore((state) => state.scrollHint);
   const clearScrollHint = useChatStore((state) => state.clearScrollHint);
-  const viewportRef = useRef<HTMLDivElement | null>(null);
   const consumedHintRef = useRef<string | null>(null);
   const { scrollToMessage } = useMessageScroller();
 
@@ -419,9 +421,11 @@ const ChatTranscriptScrollerBody: React.FC<ChatTranscriptScrollerProps> = ({
     scrollHint,
     scrollToMessage,
     topOcclusionPx,
+    viewportRef,
   ]);
 
   const handleJumpToLatestClick = useCallback(() => {
+    resumeAutoScroll();
     // Read at click time so scrolling does not subscribe the entire transcript to tokens.
     const previewMessage = useChatStore.getState().preview.message;
     const lastAssistantMessage = shouldRenderPendingAssistant
@@ -457,6 +461,7 @@ const ChatTranscriptScrollerBody: React.FC<ChatTranscriptScrollerProps> = ({
     isRunStreaming,
     lastAssistantIndex,
     previewRenderIndex,
+    resumeAutoScroll,
     shouldRenderPendingAssistant,
   ]);
 
@@ -464,45 +469,50 @@ const ChatTranscriptScrollerBody: React.FC<ChatTranscriptScrollerProps> = ({
     <MessageScroller className="h-full">
       <MessageScrollerViewport
         ref={viewportRef}
+        onPointerDownCapture={onReaderPointerDown}
         data-testid="message-scroller-viewport"
         aria-label="Chat messages"
-        style={{ scrollPaddingBlockEnd: bottomOcclusionPx + 12 }}
+        style={{
+          scrollPaddingBlockEnd: bottomOcclusionPx + 12,
+          overflowAnchor: readerPaused ? 'none' : undefined,
+        }}
       >
         <MessageScrollerContent
           className={cn(TRANSCRIPT_COLUMN_CLASS, 'gap-6')}
           style={{ paddingBlockStart: topOcclusionPx, paddingBlockEnd: bottomOcclusionPx + 12 }}
         >
-          {itemsWithSearchTarget.map((item) => (
-            <MessageScrollerItem
-              key={item.key}
-              messageId={item.messageId}
-              scrollAnchor={item.scrollAnchor}
-              data-testid="message-scroller-item"
-              data-message-role={
-                item.type === 'message' ? item.message.body.role : 'assistant'
-              }
-              style={{
-                contentVisibility: item.forceVisible ? 'visible' : undefined,
-                scrollMarginBlockStart: `${topOcclusionPx}px`,
-              }}
-            >
-              {item.type === 'message' ? (
-                <ChatMessageRow
-                  messageIndex={item.messageIndex}
-                  message={item.message}
-                  hasPreview={previewRenderIndex === item.messageIndex}
-                  lastAssistantIndex={lastAssistantIndex}
-                  lastMessageIndex={lastMessageIndex}
-                  isPending={item.message.id === PENDING_USER_MESSAGE_ID}
-                />
-              ) : (
-                <ChatPendingAssistantRow
-                  messageIndex={item.messageIndex}
-                  pendingAssistantModel={pendingAssistantModel}
-                />
-              )}
-            </MessageScrollerItem>
-          ))}
+          {itemsWithSearchTarget.map((item) => {
+            const message = item.type === 'message' ? item.message : undefined;
+            const isCurrentAssistant = !message || (
+              hasCurrentTurnAssistant && message.body.role === 'assistant' && item.messageIndex === lastAssistantIndex
+            );
+            const row = (
+              <ChatMessageRow
+                messageIndex={item.messageIndex}
+                message={message}
+                pendingAssistantModel={message ? undefined : pendingAssistantModel}
+                hasPreview={!message || previewRenderIndex === item.messageIndex}
+                lastAssistantIndex={lastAssistantIndex}
+                lastMessageIndex={lastMessageIndex}
+              />
+            );
+
+            return (
+              <MessageScrollerItem
+                key={item.key}
+                messageId={item.messageId}
+                scrollAnchor={item.scrollAnchor}
+                data-testid="message-scroller-item"
+                data-message-role={message?.body.role ?? 'assistant'}
+                style={{
+                  contentVisibility: item.forceVisible ? 'visible' : undefined,
+                  scrollMarginBlockStart: `${topOcclusionPx}px`,
+                }}
+              >
+                {isCurrentAssistant ? <ReasoningDisclosureProvider>{row}</ReasoningDisclosureProvider> : row}
+              </MessageScrollerItem>
+            );
+          })}
         </MessageScrollerContent>
       </MessageScrollerViewport>
       <MessageScrollerButton
@@ -513,19 +523,99 @@ const ChatTranscriptScrollerBody: React.FC<ChatTranscriptScrollerProps> = ({
   );
 };
 
-const ChatTranscriptScroller: React.FC<ChatTranscriptScrollerProps> = (
-  props,
-) => (
-  <MessageScrollerProvider
-    key={props.chatUuid ?? 'empty-chat'}
-    autoScroll
-    defaultScrollPosition="end"
-    scrollEdgeThreshold={CHAT_SCROLL_EDGE_THRESHOLD_PX}
-    scrollPreviousItemPeek={CHAT_SCROLL_PREVIOUS_ITEM_PEEK_PX}
-    scrollMargin={props.topOcclusionPx}
-  >
-    <ChatTranscriptScrollerBody {...props} />
-  </MessageScrollerProvider>
+const ChatTranscriptScrollerForChat: React.FC<ChatTranscriptScrollerProps> = (props) => {
+  const viewportRef = useRef<HTMLDivElement | null>(null);
+  const readerPointer = useRef<{ id: number; reader: Element } | null>(null);
+  const [paused, setPaused] = useState(false);
+
+  const syncReaderPause = useCallback((): void => {
+    const viewport = viewportRef.current;
+    const reader = readerPointer.current?.reader;
+    if (reader && viewport?.contains(reader) && !reader.closest('[inert]')) return;
+
+    readerPointer.current = null;
+    const selection = window.getSelection();
+    if (!viewport || !selection || selection.isCollapsed || !selection.rangeCount) {
+      setPaused(false);
+      return;
+    }
+
+    const range = selection.getRangeAt(0);
+    setPaused(Array.from(viewport.querySelectorAll(REASONING_READER)).some(
+      (reader) => !reader.closest('[inert]') && range.intersectsNode(reader),
+    ));
+  }, []);
+
+  useEffect(() => {
+    const release = (event: PointerEvent): void => {
+      if (readerPointer.current?.id !== event.pointerId) return;
+      readerPointer.current = null;
+      syncReaderPause();
+    };
+    const releaseOnBlur = (): void => {
+      readerPointer.current = null;
+      syncReaderPause();
+    };
+    document.addEventListener('selectionchange', syncReaderPause);
+    window.addEventListener('pointerup', release);
+    window.addEventListener('pointercancel', release);
+    window.addEventListener('blur', releaseOnBlur);
+    return (): void => {
+      document.removeEventListener('selectionchange', syncReaderPause);
+      window.removeEventListener('pointerup', release);
+      window.removeEventListener('pointercancel', release);
+      window.removeEventListener('blur', releaseOnBlur);
+    };
+  }, [syncReaderPause]);
+
+  useEffect(() => {
+    if (!paused || !viewportRef.current || typeof MutationObserver === 'undefined') return;
+    const observer = new MutationObserver(syncReaderPause);
+    observer.observe(viewportRef.current, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ['inert'],
+    });
+    return (): void => observer.disconnect();
+  }, [paused, syncReaderPause]);
+
+  const onReaderPointerDown = useCallback<React.PointerEventHandler<HTMLDivElement>>((event) => {
+    if (event.button !== 0 || !event.isPrimary || event.pointerType === 'touch' || !(event.target instanceof Element)) return;
+    const reader = event.target.closest(REASONING_READER);
+    if (!reader || reader.closest('[inert]')) return;
+    readerPointer.current = { id: event.pointerId, reader };
+    setPaused(true);
+  }, []);
+
+  const resumeAutoScroll = useCallback((): void => {
+    if (!paused) return;
+    readerPointer.current = null;
+    // The primitive determines whether to follow when its click handler continues.
+    flushSync(() => setPaused(false));
+  }, [paused]);
+
+  return (
+    <MessageScrollerProvider
+      autoScroll={!paused}
+      defaultScrollPosition="end"
+      scrollEdgeThreshold={CHAT_SCROLL_EDGE_THRESHOLD_PX}
+      scrollPreviousItemPeek={CHAT_SCROLL_PREVIOUS_ITEM_PEEK_PX}
+      scrollMargin={props.topOcclusionPx}
+    >
+      <ChatTranscriptScrollerBody
+        {...props}
+        viewportRef={viewportRef}
+        readerPaused={paused}
+        onReaderPointerDown={onReaderPointerDown}
+        resumeAutoScroll={resumeAutoScroll}
+      />
+    </MessageScrollerProvider>
+  );
+};
+
+const ChatTranscriptScroller: React.FC<ChatTranscriptScrollerProps> = (props) => (
+  <ChatTranscriptScrollerForChat key={props.chatUuid ?? 'empty-chat'} {...props} />
 );
 
 export default ChatTranscriptScroller;

@@ -349,12 +349,19 @@ const AssistantMessageContainerComponent: React.FC<AssistantMessageProps> = memo
     return null
   }
 
+  const hasCommittedText = renderState.transcript.textItems.some(item =>
+    item.layer === 'committed' && item.segment.content.trim()
+  )
+  const hideOperations = cleanOutput
+    ? bodyModel.cleanOutputActive
+    : bodyModel.workStatus === 'running' && !hasCommittedText
+
   return (
     <AssistantMessageLayout
       shell={shellModel}
       header={headerModel}
       body={bodyModel}
-      footer={cleanOutput && bodyModel.cleanOutputActive ? { ...footerModel, showOperations: false } : footerModel}
+      footer={hideOperations ? { ...footerModel, showOperations: false } : footerModel}
     />
   )
 })

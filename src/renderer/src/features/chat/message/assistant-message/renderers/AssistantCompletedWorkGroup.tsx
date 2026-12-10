@@ -52,7 +52,7 @@ export const AssistantCompletedWorkGroup: React.FC<AssistantCompletedWorkGroupPr
         aria-controls={panelId}
         onClick={() => setUserExpanded(!isOpen)}
         className={cn(
-          'flex max-w-full cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-left text-[12px] text-slate-500 outline-hidden',
+          'flex min-h-8 max-w-full cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-left text-[12px] text-slate-500 outline-hidden',
           'hover:bg-slate-100/60 active:bg-slate-100 focus-visible:ring-2 focus-visible:ring-slate-400/65',
           'dark:text-(--chat-text-secondary) dark:hover:bg-(--chat-surface-hover) dark:active:bg-(--chat-surface-raised)'
         )}

@@ -1,0 +1,15 @@
+@media (prefers-reduced-motion: no-preference) {
+  .reasoning-live-chunk {
+    animation: reasoning-live-chunk-in 100ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+}
+
+@keyframes reasoning-live-chunk-in {
+  from {
+    opacity: 0.76;
+  }
+
+  to {
+    opacity: 1;
+  }
+}

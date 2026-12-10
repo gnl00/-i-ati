@@ -51,9 +51,11 @@ export class DesktopPreviewTransport {
     }
 
     if (active) this.flush(active)
+    const assistantCommitted = (event.type === CHAT_RENDER_EVENTS.MESSAGE_CREATED ||
+      event.type === CHAT_RENDER_EVENTS.MESSAGE_UPDATED) && event.payload.message.body.role === 'assistant'
     if (event.type === CHAT_RENDER_EVENTS.PREVIEW_UPDATED) {
       this.previews.set(event.submissionId, { snapshot: event })
-    } else if (event.type === CHAT_RENDER_EVENTS.PREVIEW_CLEARED || event.type === 'run.completed' ||
+    } else if (assistantCommitted || event.type === CHAT_RENDER_EVENTS.PREVIEW_CLEARED || event.type === 'run.completed' ||
         event.type === 'run.failed' || event.type === 'run.aborted') {
       this.previews.delete(event.submissionId)
     }

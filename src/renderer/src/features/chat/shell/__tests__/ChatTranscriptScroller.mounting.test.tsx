@@ -5,8 +5,21 @@ import React, { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ChatRunScrollHint } from '@renderer/features/chat/state/chatRunUiStore'
+import { mapAssistantMessage } from '../../message/assistant-message/model/assistantMessageMapper'
+import { useReasoningDisclosureChoice } from '../../message/assistant-message/ReasoningDisclosureContext'
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
+
+function ReasoningChoiceProbe({ keys }: { keys: readonly string[] }): React.ReactElement {
+  const [choice, setChoice] = useReasoningDisclosureChoice(keys)
+  return (
+    <div data-reasoning-reader>
+      <button type="button" data-testid={`reasoning-choice:${keys[0]}`} onClick={() => setChoice(!choice)}>
+        {String(choice)}
+      </button>
+    </div>
+  )
+}
 
 const scrollerMocks = vi.hoisted(() => ({
   chatStore: null as unknown as {
@@ -32,7 +45,9 @@ const scrollerMocks = vi.hoisted(() => ({
 }))
 
 vi.mock('@renderer/shared/components/ui/message-scroller', () => {
-  const Provider = ({ children }: React.PropsWithChildren) => <div>{children}</div>
+  const Provider = ({ children, autoScroll }: React.PropsWithChildren<{ autoScroll: boolean }>) => (
+    <div data-auto-scroll={String(autoScroll)}>{children}</div>
+  )
   const Root = ({ children, ...props }: React.PropsWithChildren<Record<string, unknown>>) => (
     <div {...props}>{children}</div>
   )
@@ -53,7 +68,9 @@ vi.mock('@renderer/shared/components/ui/message-scroller', () => {
     </div>
     )
   }
-  const Button = (props: React.ButtonHTMLAttributes<HTMLButtonElement>) => <button type="button" {...props} />
+  const Button = (props: React.ButtonHTMLAttributes<HTMLButtonElement>) => (
+    <button type="button" data-testid="jump-to-latest" {...props} />
+  )
 
   return {
     MessageScrollerProvider: Provider,
@@ -75,9 +92,17 @@ vi.mock('@renderer/features/chat/message/ChatMessageComponent', () => ({
     pendingAssistantModel?: { model?: string }
   }) => {
     scrollerMocks.messageRenders[messageId] = (scrollerMocks.messageRenders[messageId] ?? 0) + 1
+    const reasoning = mapAssistantMessage({
+      committedMessage: message ?? { role: 'assistant', content: '', segments: [] },
+      previewMessage
+    }, { isLatest: true, isStreaming: true, accounts: [], providerDefinitions: [] })
+      .transcript.supportUnits.flatMap(unit => unit.type === 'single' && unit.item.reasoningDisclosureKeys
+        ? [unit.item.reasoningDisclosureKeys]
+        : [])
     return (
       <div data-testid="chat-message" data-role={message?.role ?? 'assistant'}>
-        {String(previewMessage?.content ?? pendingAssistantModel?.model ?? message?.role ?? '')}
+        {String(previewMessage?.content ?? pendingAssistantModel?.model ?? message?.content ?? '')}
+        {reasoning.map(keys => <ReasoningChoiceProbe key={keys[0]} keys={keys} />)}
       </div>
     )
   },
@@ -127,6 +152,7 @@ describe('ChatTranscriptScroller mounted bodies', () => {
 
   afterEach(async () => {
     await act(async () => root.unmount())
+    window.getSelection()?.removeAllRanges()
     container.remove()
   })
 
@@ -232,9 +258,12 @@ describe('ChatTranscriptScroller mounted bodies', () => {
     expect(container.querySelectorAll('[data-testid="chat-message"]')).toHaveLength(6)
   })
 
-  it('keeps the pending assistant shell identity through commitment', async () => {
+  it('keeps the pending assistant shell and row mounted when preview promotes directly', async () => {
     const user = createMessage(1, 'user')
     const assistant = createMessage(2, 'assistant')
+    const reason: ReasoningSegment = {
+      type: 'reasoning', segmentId: 'preview:step-a:reasoning:0', content: 'Reasoning', timestamp: 1
+    }
 
     await renderScroller({
       displayMessages: [user],
@@ -242,22 +271,136 @@ describe('ChatTranscriptScroller mounted bodies', () => {
       shouldRenderPendingAssistant: true,
     })
 
-    expect(
-      [...container.querySelectorAll<HTMLElement>('[data-testid="message-scroller-item"]')]
-        .at(-1)?.dataset.messageId,
-    ).toBe('pending-assistant:chat-a')
+    await act(async () => scrollerMocks.chatStore.setState({ preview: {
+      message: { body: { role: 'assistant', content: 'Preview', segments: [reason] } } as MessageEntity
+    } }))
+    const shell = container.querySelector('[data-message-id="pending-assistant:chat-a"]')!
+    const row = shell.querySelector('[data-testid="chat-message"]')!
+    const detail = row.querySelector('[data-testid="reasoning-choice:step-a:reasoning:0"]')!
+    expect(row.textContent).toContain('Preview')
+    expect(detail).not.toBeNull()
 
     await renderScroller({
-      displayMessages: [user, assistant],
+      displayMessages: [user, { ...assistant, body: {
+        ...assistant.body, segments: [{ ...reason, segmentId: 'committed:step-a:reasoning:0' }]
+      } }],
       latestUserIndex: 0,
       lastAssistantIndex: 1,
       hasCurrentTurnAssistant: true,
     })
 
-    expect(
-      [...container.querySelectorAll<HTMLElement>('[data-testid="message-scroller-item"]')]
-        .at(-1)?.dataset.messageId,
-    ).toBe('2')
+    expect(container.querySelector('[data-message-id="2"]')).toBe(shell)
+    expect(shell.querySelector('[data-testid="chat-message"]')).toBe(row)
+    expect(row.querySelector('[data-testid="reasoning-choice:step-a:reasoning:0"]')).toBe(detail)
+    expect(row.textContent).toContain('answer-2')
     expect(container.querySelectorAll('[data-testid="chat-message"]')).toHaveLength(2)
+  })
+
+  it('retains the latest explicit choice through preview promotion and merged reasoning', async () => {
+    const user = createMessage(1, 'user')
+    const assistant = createMessage(2, 'assistant')
+    const withReasoning = (...ids: string[]): MessageEntity => ({
+      ...assistant,
+      body: {
+        ...assistant.body,
+        segments: ids.map(segmentId => ({ type: 'reasoning', segmentId, content: 'Same text', timestamp: 1 }))
+      }
+    })
+    const preview = async (message: MessageEntity | null): Promise<void> => {
+      await act(async () => scrollerMocks.chatStore.setState({ preview: { message } }))
+    }
+    const choice = (key: string): HTMLButtonElement => (
+      container.querySelector<HTMLButtonElement>(`[data-testid="reasoning-choice:${key}"]`)!
+    )
+    const first = 'step-a:reasoning:0'
+    const retry = 'step-b:reasoning:0'
+    const later = 'step-c:reasoning:0'
+
+    await renderScroller({ displayMessages: [user], latestUserIndex: 0, shouldRenderPendingAssistant: true })
+    await preview(withReasoning(`preview:${first}`))
+    await act(async () => choice(first).click())
+    expect(choice(first).textContent).toBe('true')
+    await preview(null)
+    await preview(withReasoning(`preview:${retry}`))
+    expect(choice(retry).textContent).toBe('undefined')
+    await act(async () => choice(retry).click())
+    await preview(null)
+
+    await renderScroller({ displayMessages: [user, withReasoning(`committed:${retry}`)], latestUserIndex: 0,
+      lastAssistantIndex: 1, hasCurrentTurnAssistant: true, previewRenderIndex: 1 })
+    expect(choice(retry).textContent).toBe('true')
+
+    await preview(withReasoning(`preview:${later}`))
+    await act(async () => choice(later).click())
+    await act(async () => choice(later).click())
+    expect(choice(retry).textContent).toBe('true')
+    expect(choice(later).textContent).toBe('false')
+    await preview(null)
+    await renderScroller({ displayMessages: [user, withReasoning(`committed:${retry}`, `committed:${later}`)],
+      latestUserIndex: 0, lastAssistantIndex: 1, hasCurrentTurnAssistant: true })
+    expect(choice(retry).textContent).toBe('false')
+  })
+
+  it('pauses bottom following for a reasoning drag or selection within this transcript', async () => {
+    const user = createMessage(1, 'user')
+    const assistant = createMessage(2, 'assistant')
+    assistant.body.segments = [{
+      type: 'reasoning', segmentId: 'committed:step-a:reasoning:0', content: 'Read this text', timestamp: 1
+    }]
+    await renderScroller({ displayMessages: [user, assistant] })
+    const viewport = container.querySelector<HTMLElement>('[data-testid="message-scroller-viewport"]')!
+    const reader = container.querySelector('[data-reasoning-reader]')!
+    const selected = reader.querySelector('button')!
+    const unrelated = container.querySelector('[data-testid="chat-message"][data-role="user"]')!
+    const autoScroll = (): string | null | undefined => container.querySelector('[data-auto-scroll]')?.getAttribute('data-auto-scroll')
+    const pointer = async (target: EventTarget, type: string, button = 0): Promise<void> => {
+      await act(async () => target.dispatchEvent(new PointerEvent(type, {
+        bubbles: true, button, isPrimary: true, pointerType: 'mouse', pointerId: 1
+      })))
+    }
+    const select = async (element?: Element): Promise<void> => {
+      await act(async () => {
+        const selection = window.getSelection()!
+        selection.removeAllRanges()
+        if (element) {
+          const range = document.createRange()
+          range.selectNodeContents(element)
+          selection.addRange(range)
+        }
+        document.dispatchEvent(new Event('selectionchange'))
+      })
+    }
+
+    await select(unrelated)
+    await pointer(unrelated, 'pointerdown')
+    await pointer(reader, 'pointerdown', 2)
+    expect(autoScroll()).toBe('true')
+    await pointer(reader, 'pointerdown')
+    expect(autoScroll()).toBe('false')
+    await pointer(window, 'pointercancel')
+    expect(autoScroll()).toBe('true')
+    await pointer(reader, 'pointerdown')
+    await select(selected)
+    await pointer(window, 'pointerup')
+    expect(autoScroll()).toBe('false')
+    expect(viewport.style.overflowAnchor).toBe('none')
+    await select()
+    expect(autoScroll()).toBe('true')
+    expect(viewport.style.overflowAnchor).toBe('')
+
+    await select(selected)
+    expect(autoScroll()).toBe('false')
+    await act(async () => container.querySelector<HTMLButtonElement>('[data-testid="jump-to-latest"]')!.click())
+    expect(autoScroll()).toBe('true')
+
+    await select(selected)
+    expect(autoScroll()).toBe('false')
+    await act(async () => reader.parentElement?.setAttribute('inert', ''))
+    expect(autoScroll()).toBe('true')
+    await act(async () => reader.parentElement?.removeAttribute('inert'))
+    await select(selected)
+    expect(autoScroll()).toBe('false')
+    await renderScroller({ chatUuid: 'chat-b', displayMessages: [user] })
+    expect(autoScroll()).toBe('true')
   })
 })

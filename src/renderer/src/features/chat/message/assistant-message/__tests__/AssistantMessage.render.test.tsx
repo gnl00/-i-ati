@@ -254,6 +254,20 @@ beforeEach(() => {
     })
   })
 
+  it('only mounts live answer operations once assistant text is committed', async () => {
+    const tool = toolCallSegment({ id: 'committed:step-1:tool:read-1', toolCallId: 'read-1', status: 'success' })
+    const render = async (committedMessage: ChatMessage): Promise<void> => {
+      await act(async () => root.render(<AssistantMessage
+        index={0} messageId={1} committedMessage={committedMessage} isLatest isHovered={false}
+        onHover={() => {}} onCopyClick={() => {}}
+      />))
+    }
+    await render(createAssistantMessage([tool], ''))
+    expect(branchOperationCapture.props).toBeNull()
+    await render(createAssistantMessage([tool, textSegment('committed:step-2:text:0', 'Done')], 'Done'))
+    expect(branchOperationCapture.props).not.toBeNull()
+  })
+
   it.each([false, true])('renders content-only Telegram delivery in cleanOutput=%s', async (cleanOutput) => {
     useChatStore.setState({ runPhase: 'idle' })
     useAppConfigStore.setState({ appConfig: { cleanOutput } })

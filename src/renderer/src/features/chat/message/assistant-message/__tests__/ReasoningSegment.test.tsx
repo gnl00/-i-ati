@@ -324,6 +324,72 @@ describe('ReasoningSegment', () => {
     expect(container.querySelector('[data-testid="reasoning-think-content"]')).toBeNull()
   })
 
+  it('appends each live update immediately and replaces the compact preview with the summary on handoff', async () => {
+    const initial = createSegment({ content: 'Inspect the workspace.' })
+    await act(async () => root.render(<ReasoningSegment segment={{ ...initial, content: '' }} nestedDisclosure isStreaming />))
+    const trigger = container.querySelector('button')!
+    const livePreview = container.querySelector('[data-testid="reasoning-live-preview"]')!
+    expect(trigger.textContent).toBe('Thinking…')
+    expect(trigger.getAttribute('aria-expanded')).toBe('false')
+    expect(livePreview.children[0].children).toHaveLength(0)
+    await act(async () => root.render(<ReasoningSegment segment={initial} nestedDisclosure isStreaming />))
+    const firstChunk = livePreview.querySelector('.reasoning-live-chunk')
+    expect(firstChunk?.textContent).toBe(initial.content)
+
+    const appended = { ...initial, content: initial.content + ' 再检查工具输出。' }
+    await act(async () => root.render(<ReasoningSegment segment={appended} nestedDisclosure isStreaming />))
+    const chunks = livePreview.querySelectorAll('.reasoning-live-chunk')
+    expect(chunks[0]).toBe(firstChunk)
+    expect(chunks[1].textContent).toBe(' 再检查工具输出。')
+    expect(livePreview.textContent).toBe(appended.content)
+    expect(animationFrames.size).toBe(0)
+
+    await act(async () => root.render(<ReasoningSegment segment={appended} nestedDisclosure />))
+    expect(livePreview.isConnected).toBe(false)
+    expect(trigger.textContent).toBe('Inspect the workspace.…')
+    expect(container.querySelector('[data-testid="reasoning-think-content"]')).toBeNull()
+  })
+
+  it('does not replay a corrected live snapshot or split a UTF-16 surrogate pair between chunks', async () => {
+    const segment = createSegment({ content: 'Work \uD83D' })
+    await act(async () => root.render(<ReasoningSegment segment={segment} nestedDisclosure isStreaming />))
+    const preview = container.querySelector('[data-testid="reasoning-live-preview"]')!
+    expect(preview.textContent).toBe('Work ')
+    await act(async () => root.render(<ReasoningSegment segment={{ ...segment, content: 'Work 💡' }} nestedDisclosure isStreaming />))
+    expect(preview.lastElementChild?.lastElementChild?.textContent).toBe('💡')
+
+    await act(async () => root.render(<ReasoningSegment segment={{ ...segment, content: 'Verify again.' }} nestedDisclosure isStreaming />))
+    expect(preview.textContent).toBe('Verify again.')
+    expect(preview.querySelector('.reasoning-live-chunk')).toBeNull()
+  })
+
+  it('retains the selected Markdown and applies the latest content after selection is cleared', async () => {
+    const initial = createSegment({ content: 'Check **this detail**.' })
+    await act(async () => root.render(<ReasoningSegment segment={initial} nestedDisclosure isStreaming />))
+    await act(async () => container.querySelector('button')!.click())
+    const panel = container.querySelector('[data-testid="reasoning-think-content"]')!
+    const text = panel.querySelector('strong')!.firstChild!
+    const range = document.createRange()
+    range.selectNodeContents(text)
+    const selection = window.getSelection()!
+    await act(async () => {
+      selection.addRange(range)
+      document.dispatchEvent(new Event('selectionchange'))
+    })
+
+    const final = { ...initial, content: initial.content + ' Then call the tool.' }
+    await act(async () => root.render(<ReasoningSegment segment={final} nestedDisclosure />))
+    expect(selection.toString()).toBe('this detail')
+    expect(panel.textContent).toBe('Check this detail.')
+    expect(container.querySelector('[data-testid="reasoning-think-content"]')).toBe(panel)
+
+    await act(async () => {
+      selection.removeAllRanges()
+      document.dispatchEvent(new Event('selectionchange'))
+    })
+    expect(panel.textContent).toBe('Check this detail. Then call the tool.')
+  })
+
   it.each([
     ['先查看代码。再验证行为。', '先查看代码。…'],
     ['Is this correct? Check the tests.', 'Is this correct?…'],

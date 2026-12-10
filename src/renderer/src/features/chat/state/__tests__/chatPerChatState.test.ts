@@ -192,6 +192,47 @@ describe('chat per-chat state buffers', () => {
     expect(state.transcriptBuffersByChatUuid['chat-1'].messages).toEqual([message])
   })
 
+  it.each(['chat-1', 'chat-2'])('commits the message and clears only %s preview in one publication', (chatUuid) => {
+    const actions = useChatStore.getState()
+    actions.replacePreviewMessageForChat('chat-1', createMessage(1, 'chat-1', 'background preview'))
+    actions.replacePreviewMessageForChat('chat-2', createMessage(2, 'chat-2', 'active preview'))
+    const before = useChatStore.getState()
+    const otherChatUuid = chatUuid === 'chat-1' ? 'chat-2' : 'chat-1'
+    const committed = createMessage(3, chatUuid, 'committed')
+    const publish = vi.fn()
+    const unsubscribe = useChatStore.subscribe(publish)
+    actions.upsertMessageForChat(chatUuid, committed, { clearPreview: true })
+    unsubscribe()
+
+    expect(publish).toHaveBeenCalledTimes(1)
+    const published = useChatStore.getState()
+    expect(publish.mock.calls[0][0]).toBe(published)
+    const target = published.transcriptBuffersByChatUuid[chatUuid]
+    expect(target).toEqual({ messages: [committed], preview: { message: null } })
+    expect(published.transcriptBuffersByChatUuid[otherChatUuid]).toBe(before.transcriptBuffersByChatUuid[otherChatUuid])
+    expect(published.messages).toBe(chatUuid === 'chat-2' ? target.messages : before.messages)
+    expect(published.preview).toBe(chatUuid === 'chat-2' ? target.preview : before.preview)
+  })
+
+  it('commits and clears an unscoped preview in one publication', () => {
+    const body: ChatMessage = { role: 'assistant', content: 'committed', segments: [] }
+    useChatStore.setState({ currentChatId: null, currentChatUuid: null })
+    const actions = useChatStore.getState()
+    actions.replacePreviewMessage({ body: { ...body, content: 'preview' } })
+    const publish = vi.fn()
+    const unsubscribe = useChatStore.subscribe(publish)
+    const committed = { id: 1, body }
+    actions.upsertMessage(committed, { clearPreview: true })
+    unsubscribe()
+
+    expect(publish).toHaveBeenCalledTimes(1)
+    expect(publish.mock.calls[0][0]).toMatchObject({
+      messages: [committed],
+      preview: { message: null },
+      transcriptBuffersByChatUuid: {}
+    })
+  })
+
   it('restores buffered transcript when a chat becomes visible', () => {
     const persisted = createMessage(1, 'chat-1', 'persisted')
     const streamed = createMessage(2, 'chat-1', 'streamed')

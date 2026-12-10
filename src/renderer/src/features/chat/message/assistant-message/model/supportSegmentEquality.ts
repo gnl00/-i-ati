@@ -19,10 +19,14 @@ export const areSupportSegmentRenderItemsEqual = (
     return areToolCallSegmentsEqual(previous.segment, next.segment)
   }
   if (previous.segment.type === 'reasoning' && next.segment.type === 'reasoning') {
+    const previousKeys = previous.reasoningDisclosureKeys ?? []
+    const nextKeys = next.reasoningDisclosureKeys ?? []
     return previous.segment.segmentId === next.segment.segmentId
       && previous.segment.content === next.segment.content
       && previous.segment.timestamp === next.segment.timestamp
       && previous.segment.endedAt === next.segment.endedAt
+      && previousKeys.length === nextKeys.length
+      && previousKeys.every((key, index) => key === nextKeys[index])
   }
   if (previous.segment.type === 'error' && next.segment.type === 'error') {
     return previous.segment.segmentId === next.segment.segmentId

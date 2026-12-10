@@ -22,6 +22,11 @@ one slow page also kept otherwise free content windows idle.
   changes and recovery use a full preview. A renderer that lacks the matching
   prefix can reacquire the current snapshot. Required message persistence,
   canonical step events and other host transports keep their ordering.
+- Desktop step commits replace the corresponding preview through the existing
+  committed-message event. Main retires that run's recovery snapshot when it
+  delivers the commit. The renderer upserts the message and clears the preview in
+  one transcript update, preserving the mounted assistant turn. Standalone clears
+  and terminal lifecycle notifications keep their existing semantics.
 - Schedule consecutive approval-free web fetches with a maximum of three in
   flight. A completion frees its slot. Non-fetch tools, approvals and user
   questions bound the eligible range. Deliver terminal progress per call and

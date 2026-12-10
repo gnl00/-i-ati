@@ -14,22 +14,26 @@ const AssistantSupportSegmentItem = memo(({
   item,
   fullWidth = false,
   nestedDisclosure = false,
+  workDetails = false,
   onTypingChange
 }: {
   item: SupportSegmentRenderItem
   fullWidth?: boolean
   nestedDisclosure?: boolean
+  workDetails?: boolean
   onTypingChange?: () => void
 }) => (
   <AssistantSupportSegmentContent
     item={item}
     fullWidth={fullWidth}
     nestedDisclosure={nestedDisclosure}
+    workDetails={workDetails}
     onTypingChange={onTypingChange}
   />
 ), (prevProps, nextProps) => (
   prevProps.fullWidth === nextProps.fullWidth
   && prevProps.nestedDisclosure === nextProps.nestedDisclosure
+  && prevProps.workDetails === nextProps.workDetails
   && prevProps.onTypingChange === nextProps.onTypingChange
   && areSupportSegmentRenderItemsEqual(prevProps.item, nextProps.item)
 ))
@@ -64,11 +68,13 @@ const AssistantSupportLeafUnit = memo(({
   unit,
   fullWidth = false,
   nestedDisclosure = false,
+  workDetails = false,
   onTypingChange
 }: {
   unit: SupportLeafRenderUnit
   fullWidth?: boolean
   nestedDisclosure?: boolean
+  workDetails?: boolean
   onTypingChange?: () => void
 }) => {
   if (unit.type === 'toolGroup') {
@@ -77,6 +83,7 @@ const AssistantSupportLeafUnit = memo(({
         items={unit.items}
         fullWidth={fullWidth}
         nestedDisclosure={nestedDisclosure}
+        workDetails={workDetails}
       />
     )
   }
@@ -86,12 +93,14 @@ const AssistantSupportLeafUnit = memo(({
       item={unit.item}
       fullWidth={fullWidth}
       nestedDisclosure={nestedDisclosure}
+      workDetails={workDetails}
       onTypingChange={onTypingChange}
     />
   )
 }, (prevProps, nextProps) => (
   prevProps.fullWidth === nextProps.fullWidth
   && prevProps.nestedDisclosure === nextProps.nestedDisclosure
+  && prevProps.workDetails === nextProps.workDetails
   && prevProps.onTypingChange === nextProps.onTypingChange
   && areSupportRenderUnitsEqual([prevProps.unit], [nextProps.unit])
 ))
@@ -99,6 +108,7 @@ AssistantSupportLeafUnit.displayName = 'AssistantSupportLeafUnit'
 
 interface AssistantSupportSegmentListProps {
   nestedDisclosure?: boolean
+  workDetails?: boolean
   units: SupportRenderUnit[]
   onTypingChange?: () => void
 }
@@ -106,18 +116,36 @@ interface AssistantSupportSegmentListProps {
 const AssistantSupportSegmentListComponent = ({
   units,
   onTypingChange,
-  nestedDisclosure = false
+  nestedDisclosure = false,
+  workDetails = false
 }: AssistantSupportSegmentListProps): ReactNode => {
-  return units.map((unit) => (
-    <div key={unit.key} style={{ order: unit.order }}>
-      <AssistantSupportLeafUnit unit={unit} fullWidth={nestedDisclosure} nestedDisclosure={nestedDisclosure} onTypingChange={onTypingChange} />
-    </div>
-  ))
+  const usedReasoningKeys = new Set<string>()
+  return units.map((unit) => {
+    let key = unit.key
+    const logicalKey = workDetails && unit.type === 'single' && unit.item.reasoningDisclosureKeys?.[0]
+    if (logicalKey && logicalKey !== key && !usedReasoningKeys.has(logicalKey)) {
+      usedReasoningKeys.add(logicalKey)
+      key = `reasoning:${logicalKey}`
+    }
+
+    return (
+      <div key={key} style={{ order: unit.order }}>
+        <AssistantSupportLeafUnit
+          unit={unit}
+          fullWidth={nestedDisclosure}
+          nestedDisclosure={nestedDisclosure}
+          workDetails={workDetails}
+          onTypingChange={onTypingChange}
+        />
+      </div>
+    )
+  })
 }
 
 export const AssistantSupportSegmentList = memo(AssistantSupportSegmentListComponent, (prevProps, nextProps) => (
   prevProps.onTypingChange === nextProps.onTypingChange
   && prevProps.nestedDisclosure === nextProps.nestedDisclosure
+  && prevProps.workDetails === nextProps.workDetails
   && areSupportRenderUnitsEqual(prevProps.units, nextProps.units)
 ))
 AssistantSupportSegmentList.displayName = 'AssistantSupportSegmentList'

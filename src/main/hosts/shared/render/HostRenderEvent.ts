@@ -25,6 +25,7 @@ export interface HostRenderPreviewUpdatedEvent {
 export interface HostRenderPreviewClearedEvent {
   type: 'host.preview.cleared'
   timestamp: number
+  replacedByCommit?: true
 }
 
 export interface HostRenderCommittedUpdatedEvent {

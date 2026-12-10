@@ -34,7 +34,7 @@ vi.mock('framer-motion', async () => {
 
   return {
     motion: { div: MotionDiv },
-    useReducedMotion: () => false
+    useReducedMotion: (): boolean => false
   }
 })
 
@@ -170,7 +170,7 @@ describe('ToolCallGroup', () => {
 
   it('uses the full available width inside a completed-work disclosure', async () => {
     await act(async () => root.render(
-      <ToolCallGroup items={[toolCallItem('1', 0)]} fullWidth nestedDisclosure />
+      <ToolCallGroup items={[toolCallItem('1', 0)]} fullWidth nestedDisclosure workDetails />
     ))
 
     const group = container.querySelector('[data-testid="tool-call-group"]')
@@ -198,6 +198,31 @@ describe('ToolCallGroup', () => {
     expect(chevron?.classList.contains('rotate-180')).toBe(true)
     expect(chevron?.classList.contains('opacity-80')).toBe(true)
     expect(chevron?.classList.contains('opacity-20')).toBe(false)
+  })
+
+  it('keeps a single immediately visible work-details row through tool status updates', async () => {
+    const render = async (status: string): Promise<void> => {
+      await act(async () => root.render(
+        <ToolCallGroup items={[toolCallItem('1', 0, status)]} fullWidth nestedDisclosure workDetails />
+      ))
+    }
+
+    await render('pending')
+    const group = container.querySelector('[data-testid="tool-call-group"]')
+    const triggerSelector = '[data-testid="support-segment-row-segment-1"]'
+    const trigger = container.querySelector(triggerSelector)
+    expect(group?.classList.contains('my-0.5')).toBe(false)
+    expect(trigger?.classList.contains('h-8')).toBe(true)
+    expect(trigger?.parentElement?.getAttribute('data-motion-initial')).toBe('false')
+    expect(trigger?.getAttribute('aria-label')).toBe('Inspect tool_1 tool call, status pending')
+
+    await render('running')
+    expect(container.querySelector(triggerSelector)).toBe(trigger)
+    expect(trigger?.getAttribute('aria-label')).toBe('Inspect tool_1 tool call, status running')
+
+    await render('completed')
+    expect(container.querySelector(triggerSelector)).toBe(trigger)
+    expect(trigger?.getAttribute('aria-label')).toBe('Inspect tool_1 tool call, status completed')
   })
 
   it('places tool identity and duration in the Tool header and preserves parameter copying', async () => {

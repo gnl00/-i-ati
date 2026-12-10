@@ -24,6 +24,7 @@ export interface ToolCallGroupProps {
   forceReducedMotion?: boolean
   fullWidth?: boolean
   nestedDisclosure?: boolean
+  workDetails?: boolean
 }
 
 const isToolCallItem = (item: SupportSegmentRenderItem): item is ToolCallRenderItem => (
@@ -68,18 +69,21 @@ const ToolCallGroupRow = memo(({
   expanded,
   onToggle,
   forceReducedMotion = false,
-  nestedDisclosure = false
+  nestedDisclosure = false,
+  workDetails = false
 }: {
   item: ToolCallRenderItem
   expanded: boolean
   onToggle: () => void
   forceReducedMotion?: boolean
   nestedDisclosure?: boolean
+  workDetails?: boolean
 }) => {
   const currentChatUuid = useChatStore(state => state.currentChatUuid)
   const selectToolCall = useChatStore(state => state.selectToolCall)
   const prefersReducedMotion = useReducedMotion()
   const shouldReduceMotion = forceReducedMotion || Boolean(prefersReducedMotion)
+  const animateEntry = !workDetails && !shouldReduceMotion
   const liveOutput = useChatStore(state => {
     if (!currentChatUuid || !item.segment.toolCallId) return undefined
     return state.toolLiveOutputs[buildToolLiveOutputKey(currentChatUuid, item.segment.toolCallId)]
@@ -96,16 +100,16 @@ const ToolCallGroupRow = memo(({
   return (
     <motion.div
       data-testid={`tool-call-group-row-${item.segment.segmentId}`}
-      className={nestedDisclosure ? undefined : "border-t border-slate-200/28 first:border-t-0 dark:border-(--chat-border-subtle)"}
-      initial={shouldReduceMotion ? false : { opacity: 0, x: -6, scale: 0.995 }}
-      animate={shouldReduceMotion ? undefined : { opacity: 1, x: 0, scale: 1 }}
-      transition={shouldReduceMotion
-        ? undefined
-        : {
+      className={nestedDisclosure ? undefined : 'border-t border-slate-200/28 first:border-t-0 dark:border-(--chat-border-subtle)'}
+      initial={animateEntry ? { opacity: 0, x: -6, scale: 0.995 } : false}
+      animate={animateEntry ? { opacity: 1, x: 0, scale: 1 } : undefined}
+      transition={animateEntry
+        ? {
             x: { type: 'spring', stiffness: 420, damping: 38, mass: 0.72 },
             scale: { type: 'spring', stiffness: 420, damping: 38, mass: 0.72 },
             opacity: { duration: 0.14, ease: [0.22, 1, 0.36, 1] }
-          }}
+          }
+        : undefined}
     >
       <button
         type="button"
@@ -124,7 +128,8 @@ const ToolCallGroupRow = memo(({
           onToggle()
         }}
         className={cn(
-          'group/support flex w-full min-w-0 cursor-pointer items-center px-2 py-1.5 text-left outline-hidden',
+          'group/support flex w-full min-w-0 cursor-pointer items-center px-2 text-left outline-hidden',
+          workDetails ? 'h-8' : 'py-1.5',
           'transition-colors duration-150 hover:bg-slate-50/55',
           'focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-slate-400/65',
           expanded && 'bg-slate-50/45 dark:bg-(--chat-surface)',
@@ -201,7 +206,8 @@ const ToolCallGroupComponent: React.FC<ToolCallGroupProps> = ({
   items,
   forceReducedMotion = false,
   fullWidth = false,
-  nestedDisclosure = false
+  nestedDisclosure = false,
+  workDetails = false
 }) => {
   const toolItems = useMemo(() => items.filter(isToolCallItem), [items])
   const [expandedId, setExpandedId] = useState<string | null>(null)
@@ -215,7 +221,10 @@ const ToolCallGroupComponent: React.FC<ToolCallGroupProps> = ({
       data-testid="tool-call-group"
       className={cn(
         fullWidth ? 'w-full max-w-full' : TOOL_CALL_RESULT_WIDTH_CLASS_NAME,
-        nestedDisclosure ? 'my-0.5 overflow-hidden' : 'my-2 overflow-hidden rounded-lg border border-slate-200/28 bg-white/30 dark:border-(--chat-border-subtle) dark:bg-(--chat-surface)'
+        'overflow-hidden',
+        nestedDisclosure
+          ? !workDetails && 'my-0.5'
+          : 'my-2 rounded-lg border border-slate-200/28 bg-white/30 dark:border-(--chat-border-subtle) dark:bg-(--chat-surface)'
       )}
     >
       {visible.map(item => (
@@ -228,6 +237,7 @@ const ToolCallGroupComponent: React.FC<ToolCallGroupProps> = ({
           }}
           forceReducedMotion={forceReducedMotion}
           nestedDisclosure={nestedDisclosure}
+          workDetails={workDetails}
         />
       ))}
       {hiddenCount > 0 ? (
@@ -249,6 +259,7 @@ export const ToolCallGroup = memo(
     previous.forceReducedMotion === next.forceReducedMotion
     && previous.fullWidth === next.fullWidth
     && previous.nestedDisclosure === next.nestedDisclosure
+    && previous.workDetails === next.workDetails
     && areToolCallItemsEqual(previous.items, next.items)
   )
 )

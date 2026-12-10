@@ -70,6 +70,10 @@ function mergeConsecutiveReasoningItems(
     mergedItems[mergedItems.length - 1] = {
       ...previousMergedItem,
       isStreamingTail,
+      reasoningDisclosureKeys: [
+        ...(previousMergedItem.reasoningDisclosureKeys ?? [previousMergedItem.key]),
+        ...(item.reasoningDisclosureKeys ?? [item.key])
+      ],
       segment: {
         ...previousMergedItem.segment,
         content: [previousMergedItem.segment.content, item.segment.content]

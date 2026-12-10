@@ -46,16 +46,19 @@ vi.mock('../toolcall/ToolCallGroup', () => ({
   ToolCallGroup: ({
     items,
     fullWidth = false,
-    nestedDisclosure = false
+    nestedDisclosure = false,
+    workDetails = false
   }: {
     items: SupportSegmentRenderItem[]
     fullWidth?: boolean
     nestedDisclosure?: boolean
+    workDetails?: boolean
   }): ReactElement => (
     <div
       data-testid="tool-call-group"
       data-full-width={fullWidth}
       data-nested-disclosure={nestedDisclosure}
+      data-work-details={workDetails}
     >
       {items.map((item) => {
         const args = item.segment.type === 'toolCall' && item.segment.content?.args
@@ -212,6 +215,31 @@ describe('AssistantSupportSegmentList', () => {
     expect(container.textContent).toContain('read')
     expect(container.textContent).toContain('reasoning')
     expect(container.textContent).toContain('shell')
+  })
+
+  it('keeps the same generated reasoning row when its layer or position changes', async () => {
+    const reasoningDisclosureKeys = ['step-1:reasoning:0']
+    const preview = {
+      ...reasoningItem({ id: 'preview', order: 0, content: 'One.' }),
+      layer: 'preview' as const,
+      reasoningDisclosureKeys
+    }
+    const committed = {
+      ...reasoningItem({ id: 'committed', order: 1, content: 'One.' }),
+      reasoningDisclosureKeys
+    }
+    const tool = toolCallItem({ id: 'tool-1', name: 'read', order: 0, reason: 'Read the next file.' })
+    await act(async () => root.render(
+      <AssistantSupportSegmentList units={buildSupportRenderUnits([preview])} workDetails />
+    ))
+    const row = container.querySelector('[data-testid="support-content-segment-preview"]')
+    expect(row).not.toBeNull()
+
+    await act(async () => root.render(
+      <AssistantSupportSegmentList units={buildSupportRenderUnits([tool, committed])} workDetails />
+    ))
+    expect(container.querySelector('[data-testid="support-content-segment-committed"]')).toBe(row)
+    expect(container.querySelector('[data-testid="tool-call-group"]')?.getAttribute('data-work-details')).toBe('true')
   })
 
   it('propagates typing callbacks through standalone and completed-work Think units', async () => {

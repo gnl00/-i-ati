@@ -181,7 +181,7 @@ describe('render pipeline golden baseline', () => {
       }
     } as AgentEvent)
 
-    // 7. step 完成（preview 清空 + committed 提交）
+    // 7. step 完成（committed 提交同时接管 preview）
     await dispatch(responder, mapper, {
       type: 'step.completed',
       timestamp: 130,
@@ -259,12 +259,10 @@ describe('render pipeline golden baseline', () => {
       'preview.updated', // content 'Hel': reasoning 收口，新 text block -> full preview
       'preview.segment', // content 'lo': 同 text block 追加 -> segment patch
       'preview.updated', // tool_call_ready: tool 出现 -> full preview
-      'preview.cleared', // step.completed
       'message.updated', // committed step-1
       'message.updated', // tool.execution started (running)
       'message.updated', // tool result committed (success) -> host.committed.updated precedes result attach
       'tool.result.attached', // tool result persisted as tool message
-      'preview.cleared', // step-2.completed
       'message.updated', // committed step-2 (final text appended)
       'message.updated', // persist whole-turn completion before lifecycle notification
       'preview.cleared' // loop.completed
@@ -440,7 +438,7 @@ describe('render pipeline golden baseline', () => {
     expect(detected).toBeUndefined()
   })
 
-  it('commits on step.failed and clears preview', async () => {
+  it('replaces the preview with committed partial output on step.failed', async () => {
     // review 盲区：step.failed 的 committed 分支。
     emittedEvents.length = 0
     const { responder } = createResponder()
@@ -479,7 +477,6 @@ describe('render pipeline golden baseline', () => {
     const channelSequence = emittedEvents.map(entry => entry.channel)
     expect(channelSequence).toEqual([
       'preview.updated', // content 'partial'
-      'preview.cleared', // step.failed clears preview
       'message.updated' // committed on failure
     ])
 
@@ -487,7 +484,7 @@ describe('render pipeline golden baseline', () => {
     expect(finalBody.content).toContain('partial')
   })
 
-  it('commits on step.aborted and clears preview', async () => {
+  it('replaces the preview with committed partial output on step.aborted', async () => {
     // review 盲区：step.aborted 的 committed 分支。
     emittedEvents.length = 0
     const { responder } = createResponder()
@@ -526,7 +523,6 @@ describe('render pipeline golden baseline', () => {
     const channelSequence = emittedEvents.map(entry => entry.channel)
     expect(channelSequence).toEqual([
       'preview.updated', // content 'half'
-      'preview.cleared', // step.aborted clears preview
       'message.updated' // committed on abort
     ])
   })

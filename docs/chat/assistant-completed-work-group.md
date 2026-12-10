@@ -90,13 +90,24 @@ a tool count when available. Both values use subtle neutral badges (`9s`,
 20px height, 5px corner radius, 6px horizontal padding, 10.5px tabular text and
 a 5px gap. Light uses the inset surface at 45% opacity; Dark uses the raised
 Chat surface at 55%. Secondary text uses 85% opacity in both themes. The badge
-group stays 8px from the label and shares the header's disclosure action.
+group stays 8px from the label and shares the header's disclosure action. The
+header reserves 32px so the first tool badge fits in the existing row.
 Labels and disclosure actions use English.
-It has no card border. Short reasoning appears inline;
-long reasoning has its own expansion control. Tool rows emphasize the action reason
-(or tool name when absent); parameters and output remain in the existing detail
-panel. All process tool rows remain available during execution, without the old
-long-list hiding policy. Standalone tool inspectors retain their existing layout.
+It has no card border. Current reasoning uses one 32px disclosure row and one 32px
+line of recent text. The existing desktop preview batches appear immediately,
+with a 100ms opacity transition on newly appended inline text. A corrected preview
+and reduced-motion mode show immediately. When a tool appears, the active preview
+settles to one summary row and the tool occupies the second row in the same update.
+Tool rows emphasize the action reason or tool name and retain inline parameters
+and output. Pending, running and completed tool summaries share a 32px height.
+Standalone tool inspectors and Clean output keep their existing layouts.
+
+An explicit reasoning disclosure choice is scoped to the mounted assistant turn
+and keyed by its generated step and reasoning block. Adjacent reasoning blocks
+keep their member identities and use their most recent explicit choice. Expanded
+reasoning uses full Markdown through the tool handoff. Dragging or selecting text
+pauses updates to that panel and automatic bottom following. The panel resumes
+the latest content when the selection clears.
 
 ## Completion ownership and compatibility
 
@@ -126,12 +137,17 @@ continuation is outside this presentation change.
   tools; ordinary text remains an ordering boundary, never a completion signal.
 - `AssistantMessageBody.tsx` keeps all text outside one support-only work panel.
 - `AssistantCompletedWorkGroup.tsx` owns expansion, focus preservation and timing.
-- Existing incremental projection, reasoning playback, tool inspector and scroller
-  remain responsible for their original concerns.
+- On Desktop, a step commit replaces its preview in one transcript update.
+  Pending and persisted rows share the same mounted assistant component. An
+  equivalent reasoning block retains its disclosure and selection, and a
+  tool-only commit keeps the assistant footer hidden until there is committed
+  answer text or the run settles.
+- The transcript scroller owns following. The compact preview uses a clipped
+  line of text and changes only opacity as content arrives.
 
 Tests cover terminal metadata, provider finish reasons, one stable group, answer
 streaming, text followed by tools/reasoning and closing text, pending/error states,
-manual expansion and focused controls. Verify the
+manual expansion, native selection and focused controls. Verify the
 Electron surface in Light/Dark at normal and compact widths, including completion,
 reopen, failure and viewport anchoring. For renderer-only text visibility changes,
 run the assistant-message suites, web typecheck and affected ESLint. Run the

@@ -88,7 +88,10 @@ describe('RunEventEmitter', () => {
     ]
     for (const type of transportOnlyEvents) {
       const segment = { type: 'text', segmentId: 'preview:t', timestamp: 1, content: 'x' } as const
-      const payload = type === CHAT_RENDER_EVENTS.PREVIEW_UPDATED
+      const isAssistantSnapshot = type === CHAT_RENDER_EVENTS.PREVIEW_UPDATED ||
+        type === CHAT_RENDER_EVENTS.MESSAGE_CREATED ||
+        type === CHAT_RENDER_EVENTS.MESSAGE_UPDATED
+      const payload = isAssistantSnapshot
         ? { message: { body: { role: 'assistant', content: 'x', segments: [segment], typewriterCompleted: false } } }
         : type === CHAT_RENDER_EVENTS.PREVIEW_SEGMENT_UPDATED
           ? { patch: { segment: { ...segment, content: 'xy' }, content: 'xy', typewriterCompleted: false } }

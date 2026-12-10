@@ -171,10 +171,11 @@ function handleRunMessageEvent(
 ): void {
   const { message } = event.payload
   const latestStore = getLatestChatStore()
+  const isAssistantMessage = message.body.role === 'assistant'
   const isVisibleUserMessage = message.body.role === 'user'
     && (!message.body.source || !HIDDEN_MESSAGE_SOURCES.has(message.body.source))
 
-  if (message.body.role === 'assistant') {
+  if (isAssistantMessage) {
     const runStatus = chatUuid ? latestStore.getRunStatusForChat(chatUuid) : latestStore
     if (runStatus.runPhase === 'submitting') {
       if (chatUuid) {
@@ -188,10 +189,11 @@ function handleRunMessageEvent(
     return
   }
 
+  const upsertOptions = isAssistantMessage ? { clearPreview: true } : undefined
   if (chatUuid) {
-    latestStore.upsertMessageForChat(chatUuid, message)
+    latestStore.upsertMessageForChat(chatUuid, message, upsertOptions)
   } else {
-    latestStore.upsertMessage(message)
+    latestStore.upsertMessage(message, upsertOptions)
   }
 
   if (
@@ -205,14 +207,6 @@ function handleRunMessageEvent(
       chatUuid: chatUuid ?? latestStore.currentChatUuid,
       messageId: message.id
     })
-  }
-
-  if (message.body.role === 'assistant') {
-    if (chatUuid) {
-      chatStore.resetPreviewForChat(chatUuid)
-    } else {
-      chatStore.resetPreview()
-    }
   }
 }
 

@@ -19,6 +19,7 @@ type SegmentRenderItem = {
 
 type SupportSegmentRenderItem = SegmentRenderItem & {
   isStreamingTail: boolean
+  reasoningDisclosureKeys?: readonly string[]
 }
 
 type TextSegmentRenderItem = SegmentRenderItem & {
@@ -69,6 +70,11 @@ function getSegmentRenderKey(segment: MessageSegment): string {
       : 'na'
 
   return `${segment.type}:missing:${timestamp}`
+}
+
+function getReasoningDisclosureKey(segmentId: string, renderKey: string): string {
+  // Preview and committed reasoning use the same step/block ID with a layer prefix.
+  return /^(?:preview|committed):(.+:reasoning:\d+)$/.exec(segmentId)?.[1] ?? renderKey
 }
 
 function resolveMessageProvider(
@@ -130,6 +136,9 @@ export function buildOrderedSegmentItems(args: {
         sourceIndex: itemSourceIndex,
         order,
         segment,
+        ...(segment.type === 'reasoning' && {
+          reasoningDisclosureKeys: [getReasoningDisclosureKey(segment.segmentId, key)]
+        }),
         isStreamingTail: layer === 'preview' && isLatest && isStreaming && sourceIndex === segments.length - 1
       }
     })

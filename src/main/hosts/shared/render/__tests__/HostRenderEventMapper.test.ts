@@ -133,7 +133,7 @@ describe('HostRenderEventMapper', () => {
     } as any)
 
     expect(events).toEqual([
-      expect.objectContaining({ type: 'host.preview.cleared', timestamp: 3 }),
+      expect.objectContaining({ type: 'host.preview.cleared', timestamp: 3, replacedByCommit: true }),
       expect.objectContaining({
         type: 'host.committed.updated',
         timestamp: 3,
