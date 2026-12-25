@@ -210,7 +210,7 @@ describe('ChatWindow MessageScroller integration', () => {
     const content = container.querySelector<HTMLElement>(
       '[data-testid="message-scroller-content"]',
     );
-    expect(content?.classList.contains('gap-6')).toBe(true);
+    expect(content?.classList.contains('gap-2')).toBe(true);
     expect(content?.style.paddingBlockStart).toBe('56px');
   });
 

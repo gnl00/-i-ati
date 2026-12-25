@@ -31,7 +31,7 @@ import { cn } from '@renderer/shared/lib/utils';
 const CHAT_SCROLL_EDGE_THRESHOLD_PX = 80;
 const CHAT_SCROLL_PREVIOUS_ITEM_PEEK_PX = 24;
 const PENDING_USER_MESSAGE_ID = -1;
-const TRANSCRIPT_COLUMN_CLASS = 'mx-auto w-full max-w-4xl';
+const TRANSCRIPT_COLUMN_CLASS = 'mx-auto w-full max-w-[46rem]';
 const REASONING_READER = '[data-reasoning-reader]';
 
 export type PendingAssistantModel = {
@@ -478,7 +478,7 @@ const ChatTranscriptScrollerBody: React.FC<ChatTranscriptScrollerBodyProps> = ({
         }}
       >
         <MessageScrollerContent
-          className={cn(TRANSCRIPT_COLUMN_CLASS, 'gap-6')}
+          className={cn(TRANSCRIPT_COLUMN_CLASS, 'gap-2')}
           style={{ paddingBlockStart: topOcclusionPx, paddingBlockEnd: bottomOcclusionPx + 12 }}
         >
           {itemsWithSearchTarget.map((item) => {

@@ -349,9 +349,23 @@
   }
 
   .chat-assistant-prose :is(h1, h2, h3, h4, h5, h6) {
-    margin-block: 24px 12px;
+    margin-block: 24px 6px;
     line-height: 1.5;
     font-weight: 600;
+  }
+
+  .chat-assistant-prose :is(p, ul, ol, h1, h2, h3, h4, h5, h6):not(:where(table *, .not-prose *)) {
+    max-inline-size: 42rem;
+    overflow-wrap: anywhere;
+  }
+
+  .chat-assistant-prose > p:first-child,
+  .chat-assistant-prose :is(h1, h2, h3, h4, h5, h6):first-child {
+    margin-block-start: 0;
+  }
+
+  .chat-assistant-prose :is(h1, h2, h3, h4, h5, h6) + :is(p, ul, ol) {
+    margin-block-start: 0;
   }
 
   .chat-assistant-prose :is(code):not(:is(.not-prose *)) {

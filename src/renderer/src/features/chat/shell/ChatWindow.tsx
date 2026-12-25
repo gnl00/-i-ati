@@ -39,7 +39,7 @@ const CHAT_HEADER_OCCLUSION_PADDING_STYLE: React.CSSProperties = {
 };
 const PENDING_USER_MESSAGE_ID = -1;
 const ARTIFACTS_SIDE_PANEL_PREFERENCE_KEY = 'chat-artifacts';
-const TRANSCRIPT_COLUMN_CLASS = 'mx-auto w-full max-w-4xl';
+const TRANSCRIPT_COLUMN_CLASS = 'mx-auto w-full max-w-[46rem]';
 const WELCOME_EXIT_DURATION_MS = 220;
 const CHAT_ENTRANCE_DURATION_MS = 180;
 const CHAT_ENTRANCE_EASING = 'cubic-bezier(0.22, 1, 0.36, 1)';

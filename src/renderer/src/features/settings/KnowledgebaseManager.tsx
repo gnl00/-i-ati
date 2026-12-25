@@ -43,7 +43,6 @@ import React, { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import ExpandableSearchInput from './common/ExpandableSearchInput'
 import {
-  SettingsControlGroup,
   SettingsEmptyState,
   SettingsFieldRow,
   SettingsLoadingState,
@@ -685,11 +684,11 @@ const KnowledgebaseManager: React.FC<KnowledgebaseManagerProps> = ({
             }
           />
         </div>
-        <div className="mx-4 mb-4 overflow-hidden rounded-lg border border-gray-100 bg-gray-50/60 dark:border-(--app-border-subtle) dark:bg-(--app-surface-inset)">
+        <div className="mx-4 mb-4 overflow-hidden rounded-lg bg-gray-50 dark:bg-(--app-surface-inset)">
           <SettingsSubsectionHeader
             title="Sources"
             badges={
-              <span className="text-[11px] text-gray-400 dark:text-(--app-text-muted)">
+              <span className="text-[11px] text-(--app-text-secondary)">
                 {folders.length} sources
               </span>
             }
@@ -785,7 +784,7 @@ const KnowledgebaseManager: React.FC<KnowledgebaseManagerProps> = ({
                       {name}
                     </p>
                     <p
-                      className="mt-0.5 truncate text-[11px] text-gray-400 dark:text-(--app-text-muted)"
+                      className="mt-0.5 truncate text-[11px] text-(--app-text-secondary)"
                       title={folder}
                     >
                       {folder}
@@ -798,7 +797,7 @@ const KnowledgebaseManager: React.FC<KnowledgebaseManagerProps> = ({
                         ? 'text-emerald-600 dark:text-emerald-400'
                         : health === 'invalid'
                           ? 'text-rose-600 dark:text-rose-400'
-                          : 'text-gray-400 dark:text-(--app-text-muted)'
+                          : 'text-(--app-text-secondary)'
                     )}
                   >
                     {health === 'ready'
@@ -830,21 +829,21 @@ const KnowledgebaseManager: React.FC<KnowledgebaseManagerProps> = ({
             })
           )}
         </div>
-        <details className="group mx-4 mb-4 overflow-hidden rounded-lg border border-gray-100 open:bg-gray-50/60 dark:border-(--app-border-subtle) dark:open:bg-(--app-surface-inset)">
-          <summary className="flex cursor-pointer select-none list-none flex-wrap items-center gap-2 px-3 py-3 text-[12px] font-medium text-gray-700 dark:text-(--app-text-body) focus-visible:outline focus-visible:outline-1 focus-visible:outline-offset-[-2px] [&::-webkit-details-marker]:hidden">
+        <details className="group mx-4 mb-4">
+          <summary className="flex cursor-pointer select-none list-none flex-wrap items-center gap-2 rounded-lg px-3 py-2 hover:bg-(--app-surface-hover) text-[12px] font-medium text-gray-700 dark:text-(--app-text-body) focus-visible:outline focus-visible:outline-1 focus-visible:outline-offset-[-2px] [&::-webkit-details-marker]:hidden">
             <ChevronRight className="h-3.5 w-3.5 group-open:rotate-90" />
             Index &amp; Retrieval Settings
-            <span className="ml-auto text-[11px] font-normal text-gray-400 dark:text-(--app-text-muted)">
+            <span className="ml-auto text-[11px] font-normal text-(--app-text-secondary)">
               Chunking and retrieval limits
             </span>
           </summary>
-          <div className="border-t border-gray-100 px-3 py-1 dark:border-(--app-border-subtle)">
+          <div className="px-3">
             <SettingsFieldRow
               title="Chunk Size"
               description="Target characters per chunk for document segmentation."
-              className="flex-wrap py-3 border-b border-gray-100 dark:border-(--app-border-subtle)"
+              className="flex-wrap py-3"
               control={
-                <SettingsControlGroup>
+                <div className="flex items-center gap-2">
                   <Input
                     type="number"
                     aria-label="Chunk Size"
@@ -865,19 +864,19 @@ const KnowledgebaseManager: React.FC<KnowledgebaseManagerProps> = ({
                       'text-center px-0 h-8 w-20 font-mono font-medium [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none'
                     )}
                   />
-                  <span className="text-xs font-medium text-gray-400 pr-2">
+                  <span className="w-10 text-xs text-(--app-text-secondary)">
                     chars
                   </span>
-                </SettingsControlGroup>
+                </div>
               }
             />
 
             <SettingsFieldRow
               title="Chunk Overlap"
               description="Shared characters between adjacent chunks to preserve local context."
-              className="flex-wrap py-3 border-b border-gray-100 dark:border-(--app-border-subtle)"
+              className="flex-wrap py-3"
               control={
-                <SettingsControlGroup>
+                <div className="flex items-center gap-2">
                   <Input
                     type="number"
                     aria-label="Chunk Overlap"
@@ -898,10 +897,10 @@ const KnowledgebaseManager: React.FC<KnowledgebaseManagerProps> = ({
                       'text-center px-0 h-8 w-20 font-mono font-medium [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none'
                     )}
                   />
-                  <span className="text-xs font-medium text-gray-400 pr-2">
+                  <span className="w-10 text-xs text-(--app-text-secondary)">
                     chars
                   </span>
-                </SettingsControlGroup>
+                </div>
               }
             />
 
@@ -910,7 +909,7 @@ const KnowledgebaseManager: React.FC<KnowledgebaseManagerProps> = ({
               className="flex-wrap py-3"
               description="Default upper bound for retrieval result count."
               control={
-                <SettingsControlGroup>
+                <div className="flex items-center gap-2">
                   <Input
                     type="number"
                     aria-label="Max Results"
@@ -931,10 +930,10 @@ const KnowledgebaseManager: React.FC<KnowledgebaseManagerProps> = ({
                       'text-center px-0 h-8 w-20 font-mono font-medium [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none'
                     )}
                   />
-                  <span className="text-xs font-medium text-gray-400 pr-2">
+                  <span className="w-10 text-xs text-(--app-text-secondary)">
                     items
                   </span>
-                </SettingsControlGroup>
+                </div>
               }
             />
           </div>
@@ -945,7 +944,7 @@ const KnowledgebaseManager: React.FC<KnowledgebaseManagerProps> = ({
         <SettingsSectionHeader
           title="Knowledge Search"
           badges={
-            <span className="text-[11px] text-gray-400 dark:text-(--app-text-muted)">
+            <span className="text-[11px] text-(--app-text-secondary)">
               {searchResults.length} results
             </span>
           }
@@ -1010,7 +1009,7 @@ const KnowledgebaseManager: React.FC<KnowledgebaseManagerProps> = ({
                       {result.file_name}
                     </p>
                     <p
-                      className="mt-0.5 truncate text-[11px] text-gray-400 dark:text-(--app-text-muted)"
+                      className="mt-0.5 truncate text-[11px] text-(--app-text-secondary)"
                       title={result.file_path}
                     >
                       {result.file_path}

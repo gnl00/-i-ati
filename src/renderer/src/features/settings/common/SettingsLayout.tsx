@@ -281,7 +281,7 @@ export const SettingsFieldRow: React.FC<SettingsFieldRowProps> = ({
         {title}
       </p>
       {description && (
-        <p className="text-[11px] text-gray-400 dark:text-(--app-text-muted) mt-0.5">
+        <p className="mt-1 text-[12px] leading-[18px] text-(--app-text-secondary)">
           {description}
         </p>
       )}
@@ -410,7 +410,7 @@ export const SettingsSubsectionHeader: React.FC<SettingsSubsectionHeaderProps> =
         {badges}
       </div>
       {description && (
-        <p className="text-[11.5px] text-gray-400 dark:text-(--app-text-muted) leading-relaxed break-words">
+        <p className="text-[12px] leading-[18px] text-(--app-text-secondary) leading-relaxed break-words">
           {description}
         </p>
       )}
@@ -494,7 +494,7 @@ export const SettingsEmptyState: React.FC<SettingsEmptyStateProps> = ({
         {title}
       </p>
       {description && (
-        <p className="text-[11.5px] text-gray-400 dark:text-(--app-text-muted)">
+        <p className="text-[12px] leading-[18px] text-(--app-text-secondary)">
           {description}
         </p>
       )}
