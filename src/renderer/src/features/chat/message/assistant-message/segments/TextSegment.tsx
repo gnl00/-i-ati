@@ -1,6 +1,7 @@
 import React, { memo, useLayoutEffect, useMemo, useRef } from 'react'
 import ReactMarkdown from 'react-markdown'
 import rehypeKatex from 'rehype-katex'
+import { rehypeAssistantInline } from '../../markdown/assistant-inline'
 import rehypeRaw from 'rehype-raw'
 import remarkGfm from 'remark-gfm'
 import remarkMath from 'remark-math'
@@ -9,11 +10,11 @@ import { useEnterTransition } from '../../typewriter/use-enter-transition'
 import { markdownCodeComponents, fixMalformedCodeBlocks } from '../../markdown/markdown-components'
 import { remarkPreserveLineBreaks } from '../../markdown/markdown-plugins'
 
-const MarkdownBlock = memo(function MarkdownBlock({ text }: { text: string }) {
+const MarkdownBlock = memo(function MarkdownBlock({ text, streaming = false }: { text: string; streaming?: boolean }) {
   return (
     <ReactMarkdown
       remarkPlugins={[remarkGfm, [remarkMath, { singleDollarTextMath: false }], remarkPreserveLineBreaks]}
-      rehypePlugins={[rehypeRaw, rehypeKatex]}
+      rehypePlugins={streaming ? [rehypeRaw, rehypeKatex] : [rehypeRaw, rehypeAssistantInline, rehypeKatex]}
       remarkRehypeOptions={{ passThrough: ['link'] }}
       components={markdownCodeComponents}
     >
@@ -72,7 +73,7 @@ function StreamingCodeMarkdown({ text }: { text: string }): React.ReactNode {
   const blocks = snapshot.end < text.length
     ? [...snapshot.blocks, text.slice(snapshot.end)]
     : snapshot.blocks
-  return blocks.map((block, index) => <MarkdownBlock key={index} text={block} />)
+  return blocks.map((block, index) => <MarkdownBlock key={index} text={block} streaming />)
 }
 
 interface TextSegmentProps {

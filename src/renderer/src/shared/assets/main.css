@@ -333,6 +333,9 @@
 
   /* Shared by full Markdown and the streaming text renderer. */
   .chat-assistant-prose {
+    --markdown-chart: #486cd8;
+    --markdown-better: #137558;
+    --markdown-worse: #b24832;
     --markdown-text: #343940;
     --markdown-code: #343a41;
     --markdown-inset: #f0f2f4;
@@ -383,6 +386,78 @@
   .chat-assistant-prose :is(code)::before,
   .chat-assistant-prose :is(code)::after {
     content: none;
+  }
+
+  .chat-assistant-prose {
+    .md-color,
+    .md-keys,
+    .md-progress {
+      white-space: nowrap;
+    }
+
+    .md-color::before {
+      content: '';
+      display: inline-block;
+      width: 10px;
+      height: 10px;
+      margin-right: 5px;
+      border-radius: 50%;
+      background: var(--swatch);
+      box-shadow: inset 0 0 0 1px rgb(128 128 128 / 30%);
+    }
+
+    code:has(> .md-keys) {
+      background: none;
+      padding: 0;
+    }
+
+    .md-keys {
+      font: 10px system-ui;
+      color: var(--chat-text-secondary);
+    }
+
+    .md-keys kbd {
+      display: inline-block;
+      font: 500 11.5px/18px system-ui;
+      margin: 0 1px;
+      padding: 0 5px;
+      color: var(--chat-text-primary);
+      background: var(--markdown-panel);
+      box-shadow: none;
+      border: 1px solid var(--markdown-border);
+      border-bottom-width: 2px;
+      border-radius: 5px;
+    }
+
+    .md-progress::before {
+      content: '';
+      display: inline-block;
+      width: 52px;
+      height: 5px;
+      margin-right: 8px;
+      vertical-align: 3px;
+      border-radius: 4px;
+      background: linear-gradient(to right, var(--markdown-chart) var(--progress), var(--markdown-border) 0);
+    }
+
+    .md-better { color: var(--markdown-better); }
+    .md-worse { color: var(--markdown-worse); }
+
+    .md-bars {
+      display: inline-flex;
+      align-items: end;
+      vertical-align: middle;
+      gap: 2px;
+      height: 17px;
+      width: 54px;
+      margin-right: 7px;
+    }
+
+    .md-bar {
+      flex: 1;
+      border-radius: 1px;
+      background: var(--markdown-chart);
+    }
   }
 
   .chat-assistant-prose :is(table) {
@@ -461,6 +536,9 @@
   }
 
   .dark .chat-assistant-prose {
+    --markdown-chart: #88a6ff;
+    --markdown-better: #63d4ac;
+    --markdown-worse: #ff9784;
     --markdown-text: #d0d3d7;
     --markdown-code: #e0e2e5;
     --markdown-inset: #2e3135;

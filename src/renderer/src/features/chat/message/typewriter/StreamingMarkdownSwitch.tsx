@@ -2,6 +2,7 @@ import { memo, useEffect, useMemo } from 'react'
 import { cn } from '@renderer/shared/lib/utils'
 import ReactMarkdown from 'react-markdown'
 import rehypeKatex from 'rehype-katex'
+import { rehypeAssistantInline } from '../markdown/assistant-inline'
 import rehypeRaw from 'rehype-raw'
 import remarkGfm from 'remark-gfm'
 import remarkMath from 'remark-math'
@@ -14,7 +15,7 @@ import {
   type AssistantStreamingPerfMode
 } from './assistantStreamingPerf'
 
-export const StreamingMarkdownSwitch: React.FC<{
+interface StreamingMarkdownSwitchProps {
   text: string
   visibleText?: string
   isTyping: boolean
@@ -22,7 +23,11 @@ export const StreamingMarkdownSwitch: React.FC<{
   perfSessionId?: string
   perfSegmentId?: string
   perfMode?: AssistantStreamingPerfMode
-}> = memo(({ text, visibleText, isTyping, className, perfSessionId, perfSegmentId, perfMode }) => {
+}
+
+export const StreamingMarkdownSwitch = memo(function StreamingMarkdownSwitch({
+  text, visibleText, isTyping, className, perfSessionId, perfSegmentId, perfMode
+}: StreamingMarkdownSwitchProps): React.ReactElement {
   const renderStart = performance.now()
 
   useEffect(() => {
@@ -59,7 +64,7 @@ export const StreamingMarkdownSwitch: React.FC<{
       <div className={proseBoxClassName}>
         <ReactMarkdown
           remarkPlugins={[remarkGfm, [remarkMath, { singleDollarTextMath: false }], remarkPreserveLineBreaks]}
-          rehypePlugins={[rehypeRaw, rehypeKatex]}
+          rehypePlugins={isTyping ? [rehypeRaw, rehypeKatex] : [rehypeRaw, rehypeAssistantInline, rehypeKatex]}
           skipHtml={false}
           remarkRehypeOptions={{ passThrough: ['link'] }}
           className="m-0!"
